@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ensureDatabaseSeeded } from './db/seedLoader';
+import { useSettings } from './services/settingsStore';
+import type { AppTab, ToeicTopic } from './types/vocab';
+import { BootstrapScreen } from './components/BootstrapScreen';
+import { Layout } from './components/Layout';
+import { DashboardPage } from './pages/DashboardPage';
+import { StudyPage } from './pages/StudyPage';
+import { TopicsLibraryPage } from './pages/TopicsLibraryPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+export function App() {
+  const { settings, updateSettings } = useSettings();
+
+  const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(0);
+  const [total, setTotal] = useState(3000);
+  const [message, setMessage] = useState('Đang khởi tạo cơ sở dữ liệu cục bộ...');
+  const [bootError, setBootError] = useState('');
+
+  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [studyTopic, setStudyTopic] = useState<ToeicTopic | 'ALL'>('ALL');
+
+  const runBootstrap = useCallback(async () => {
+    setBootError('');
+    try {
+      await ensureDatabaseSeeded((cur, max, msg) => {
+        setLoaded(cur);
+        setTotal(max);
+        setMessage(msg);
+      });
+      setReady(true);
+    } catch (err) {
+      setBootError(
+        `Không thể khởi tạo IndexedDB: ${(err as Error)?.message || 'Lỗi trình duyệt'}. Vui lòng tải lại trang hoặc kiểm tra chế độ ẩn danh.`
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void runBootstrap();
+  }, [runBootstrap]);
+
+  const handleStartStudy = (topic: ToeicTopic | 'ALL') => {
+    setStudyTopic(topic);
+    setActiveTab('study');
+  };
+
+  if (!ready) {
+    return (
+      <BootstrapScreen
+        loaded={loaded}
+        total={total}
+        message={message}
+        error={bootError}
+        onRetry={() => void runBootstrap()}
+      />
+    );
+  }
+
+  return (
+    <Layout
+      activeTab={activeTab}
+      onSelectTab={(tab) => {
+        if (tab === 'study') {
+          setActiveTab('study');
+        } else {
+          setActiveTab(tab);
+        }
+      }}
+      hideChrome={activeTab === 'study'}
+    >
+      {activeTab === 'dashboard' && (
+        <DashboardPage
+          settings={settings}
+          onStartStudy={handleStartStudy}
+          onGoTopics={() => setActiveTab('topics')}
+          onGoSettings={() => setActiveTab('settings')}
+        />
+      )}
+
+      {activeTab === 'study' && (
+        <StudyPage
+          topic={studyTopic}
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          onExit={() => setActiveTab('dashboard')}
+          onOpenSettings={() => setActiveTab('settings')}
+        />
+      )}
+
+      {activeTab === 'topics' && (
+        <TopicsLibraryPage
+          settings={settings}
+          onStartStudy={handleStartStudy}
+          onOpenSettings={() => setActiveTab('settings')}
+        />
+      )}
+
+      {activeTab === 'settings' && (
+        <SettingsPage settings={settings} onUpdateSettings={updateSettings} />
+      )}
+    </Layout>
+  );
+}
+
+export default App;

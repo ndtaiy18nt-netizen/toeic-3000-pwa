@@ -1,0 +1,378 @@
+import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  ArrowRight,
+  BookOpenCheck,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  Factory,
+  Flame,
+  Globe,
+  Megaphone,
+  Plane,
+  Sparkles,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { db } from '../db/database';
+import {
+  TOEIC_TOPICS,
+  TOPIC_META,
+  type AppSettings,
+  type ToeicTopic,
+  type VocabCard,
+} from '../types/vocab';
+import { calculateStreak, getTodayDateKey } from '../services/srsEngine';
+import { getActiveAiLabel, hasActiveAiKey } from '../services/settingsStore';
+import { BatchEnrichModal } from '../components/BatchEnrichModal';
+
+interface DashboardPageProps {
+  settings: AppSettings;
+  onStartStudy: (topic: ToeicTopic | 'ALL') => void;
+  onGoTopics: () => void;
+  onGoSettings: () => void;
+}
+
+const TOPIC_ICON: Record<ToeicTopic, typeof Briefcase> = {
+  Office: Building2,
+  'Finance & Banking': Wallet,
+  'HR & Recruitment': Users,
+  'Marketing & Sales': Megaphone,
+  'Travel & Logistics': Plane,
+  Manufacturing: Factory,
+  'Daily Business': Briefcase,
+  General: Globe,
+};
+
+export function DashboardPage({
+  settings,
+  onStartStudy,
+  onGoTopics,
+  onGoSettings,
+}: DashboardPageProps) {
+  const [batchOpen, setBatchOpen] = useState(false);
+
+  const allWords = useLiveQuery(() => db.words.toArray(), []);
+  const allLogs = useLiveQuery(() => db.dailyLogs.toArray(), []);
+
+  const stats = useMemo(() => {
+    const words = allWords || [];
+    const logs = allLogs || [];
+    const now = Date.now();
+    const todayKey = getTodayDateKey(new Date(now));
+    const todayLog = logs.find((l) => l.date === todayKey);
+
+    const todayNewStudied = todayLog?.newStudied || 0;
+    const todayReviewed = todayLog?.reviewed || 0;
+    const remainingNewQuota = Math.max(0, settings.dailyNewLimit - todayNewStudied);
+    const remainingReviewQuota = Math.max(0, settings.dailyReviewLimit - todayReviewed);
+
+    let mastered = 0;
+    let learning = 0;
+    let newTotal = 0;
+    let dueNow = 0;
+    let enrichedTotal = 0;
+
+    const topicCounts: Record<ToeicTopic, { total: number; mastered: number; due: number }> = {
+      Office: { total: 0, mastered: 0, due: 0 },
+      'Finance & Banking': { total: 0, mastered: 0, due: 0 },
+      'HR & Recruitment': { total: 0, mastered: 0, due: 0 },
+      'Marketing & Sales': { total: 0, mastered: 0, due: 0 },
+      'Travel & Logistics': { total: 0, mastered: 0, due: 0 },
+      Manufacturing: { total: 0, mastered: 0, due: 0 },
+      'Daily Business': { total: 0, mastered: 0, due: 0 },
+      General: { total: 0, mastered: 0, due: 0 },
+    };
+
+    const dueList: VocabCard[] = [];
+    const newList: VocabCard[] = [];
+
+    for (const w of words) {
+      if (w.isEnriched === 1 || (w.viMeaning && w.exampleEn)) enrichedTotal += 1;
+      const t = topicCounts[w.topic] || topicCounts.General;
+      t.total += 1;
+
+      if (w.status === 'mastered') {
+        mastered += 1;
+        t.mastered += 1;
+      } else if (w.status === 'new') {
+        newTotal += 1;
+        newList.push(w);
+      } else {
+        learning += 1;
+      }
+
+      if (w.status !== 'new' && w.nextReviewDate <= now) {
+        dueNow += 1;
+        t.due += 1;
+        dueList.push(w);
+      }
+    }
+
+    dueList.sort((a, b) => a.nextReviewDate - b.nextReviewDate);
+    newList.sort((a, b) => a.rank - b.rank);
+
+    const todayQueue = [
+      ...dueList.slice(0, remainingReviewQuota),
+      ...newList.slice(0, remainingNewQuota),
+    ];
+    const unenrichedToday = todayQueue.filter((c) => !c.viMeaning || !c.exampleEn);
+
+    return {
+      total: words.length,
+      mastered,
+      learning,
+      newTotal,
+      dueNow,
+      dueTodayCount: Math.min(dueNow, remainingReviewQuota),
+      newTodayRemaining: Math.min(newTotal, remainingNewQuota),
+      todayNewStudied,
+      todayReviewed,
+      enrichedTotal,
+      streak: calculateStreak(logs),
+      topicCounts,
+      todayQueue,
+      unenrichedToday,
+    };
+  }, [allWords, allLogs, settings.dailyNewLimit, settings.dailyReviewLimit]);
+
+  const totalPctBase = Math.max(1, stats.total);
+  const masteredPct = (stats.mastered / totalPctBase) * 100;
+  const learningPct = (stats.learning / totalPctBase) * 100;
+  const hasAiKey = hasActiveAiKey(settings);
+
+  return (
+    <div className="space-y-6">
+      {/* Greeting & Streak */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
+            Sẵn sàng cho phiên học hôm nay
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Kho {stats.total.toLocaleString('vi-VN')} từ TOEIC · Đã sẵn sàng nghĩa & ví dụ cho{' '}
+            <strong className="text-slate-700 dark:text-slate-200">
+              {stats.enrichedTotal.toLocaleString('vi-VN')}
+            </strong>{' '}
+            từ offline
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-sm font-bold text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+            <Flame className="h-4 w-4 text-amber-500" />
+            <span>{stats.streak} ngày liên tiếp</span>
+          </div>
+          <button
+            type="button"
+            onClick={onGoSettings}
+            className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition sm:inline-flex ${
+              hasAiKey
+                ? 'border-sky-200 bg-sky-50 text-[#0F4C81] hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {hasAiKey ? getActiveAiLabel(settings) : 'Chưa gắn AI Key'}
+          </button>
+        </div>
+      </div>
+
+      {/* Hero Study Session Card */}
+      <section className="overflow-hidden rounded-3xl border border-[#0F4C81]/15 bg-[#0F4C81] p-6 text-white shadow-sm sm:p-7 dark:border-sky-900/50 dark:bg-gradient-to-br dark:from-[#0F3A60] dark:to-[#132642]">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95">
+              <BookOpenCheck className="h-3.5 w-3.5" />
+              Mục tiêu ngày: {settings.dailyNewLimit} từ mới · tối đa {settings.dailyReviewLimit} thẻ ôn
+            </span>
+            <h2 className="text-xl font-extrabold sm:text-2xl">
+              {stats.todayQueue.length > 0 ? (
+                <>
+                  Hôm nay còn <span className="text-amber-300">{stats.dueTodayCount} từ ôn</span> và{' '}
+                  <span className="text-sky-200">{stats.newTodayRemaining} từ mới</span>
+                </>
+              ) : (
+                'Bạn đã hoàn thành mục tiêu hôm nay!'
+              )}
+            </h2>
+            <p className="text-xs text-white/80 sm:text-sm">
+              Đã học hôm nay: {stats.todayNewStudied} từ mới, {stats.todayReviewed} lượt ôn tập.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2.5 sm:shrink-0">
+            <button
+              type="button"
+              id="btn-start-today"
+              onClick={() => onStartStudy('ALL')}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-[#0F4C81] shadow-xs transition hover:bg-sky-50"
+            >
+              <span>Bắt đầu học hôm nay</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              id="btn-open-ai-batch"
+              onClick={() => setBatchOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              <span>Chuẩn bị bài hôm nay (AI Batch)</span>
+              {stats.unenrichedToday.length > 0 && (
+                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-slate-900">
+                  {stats.unenrichedToday.length}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Summary Stat Tiles */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Cần ôn hôm nay</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
+            {stats.dueTodayCount}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">Tổng chờ ôn: {stats.dueNow}</p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Từ mới còn lại</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#0F4C81] dark:text-sky-400">
+            {stats.newTodayRemaining}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Đã học: {stats.todayNewStudied}/{settings.dailyNewLimit}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Đã thuộc vững</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+            {stats.mastered}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            {stats.total > 0 ? Math.round((stats.mastered / stats.total) * 100) : 0}% toàn bộ
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Đang học / Chưa học</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-white">
+            {stats.learning}
+            <span className="text-sm font-medium text-slate-400"> / {stats.newTotal}</span>
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">Ôn lại theo SM-2</p>
+        </div>
+      </section>
+
+      {/* Segmented Mastery Bar */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Tiến độ 3000 từ vựng TOEIC</h2>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {stats.mastered + stats.learning} / {stats.total} đã bắt đầu
+          </span>
+        </div>
+        <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div
+            className="h-full bg-emerald-500 transition-all duration-300"
+            style={{ width: `${masteredPct}%` }}
+            title={`Đã thuộc: ${stats.mastered}`}
+          />
+          <div
+            className="h-full bg-[#0F4C81] transition-all duration-300 dark:bg-sky-500"
+            style={{ width: `${learningPct}%` }}
+            title={`Đang học: ${stats.learning}`}
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            Đã thuộc ({stats.mastered})
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0F4C81] dark:bg-sky-500" />
+            Đang học ({stats.learning})
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
+            Chưa học ({stats.newTotal})
+          </span>
+        </div>
+      </section>
+
+      {/* Topics Quick Access */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Học theo chủ đề TOEIC</h2>
+          <button
+            type="button"
+            onClick={onGoTopics}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C81] hover:underline dark:text-sky-400"
+          >
+            Xem tất cả & tra cứu
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {TOEIC_TOPICS.map((topic) => {
+            const meta = TOPIC_META[topic];
+            const Icon = TOPIC_ICON[topic];
+            const c = stats.topicCounts[topic];
+            const pct = c.total > 0 ? Math.round((c.mastered / c.total) * 100) : 0;
+
+            return (
+              <button
+                key={topic}
+                type="button"
+                onClick={() => onStartStudy(topic)}
+                className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-[#0F4C81]/40 hover:shadow-sm dark:border-slate-800 dark:bg-[#131C2E] dark:hover:border-sky-500/40"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
+                  >
+                    <Icon className="h-4.5 w-4.5" />
+                  </span>
+                  {c.due > 0 && (
+                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                      {c.due} ôn
+                    </span>
+                  )}
+                </div>
+                <p className="mt-3 text-sm font-bold text-slate-900 group-hover:text-[#0F4C81] dark:text-white dark:group-hover:text-sky-300">
+                  {topic}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{meta.labelVi}</p>
+                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div className={`h-full rounded-full ${meta.barColor}`} style={{ width: `${pct}%` }} />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                  <span>
+                    {c.mastered}/{c.total} từ
+                  </span>
+                  <span>{pct}%</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <BatchEnrichModal
+        open={batchOpen}
+        cards={stats.todayQueue}
+        settings={settings}
+        onClose={() => setBatchOpen(false)}
+        onOpenSettings={onGoSettings}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,243 @@
+export const TOEIC_TOPICS = [
+  'Office',
+  'Finance & Banking',
+  'HR & Recruitment',
+  'Marketing & Sales',
+  'Travel & Logistics',
+  'Manufacturing',
+  'Daily Business',
+  'General',
+] as const;
+
+export type ToeicTopic = (typeof TOEIC_TOPICS)[number];
+
+export interface TopicMeta {
+  id: ToeicTopic;
+  labelVi: string;
+  description: string;
+  accentBg: string;
+  accentText: string;
+  barColor: string;
+  emojiColor: string;
+}
+
+export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
+  Office: {
+    id: 'Office',
+    labelVi: 'Văn phòng & Hành chính',
+    description: 'Cuộc họp, thiết bị, tài liệu, thông báo nội bộ.',
+    accentBg: 'bg-sky-50 dark:bg-sky-950/60',
+    accentText: 'text-sky-700 dark:text-sky-300',
+    barColor: 'bg-sky-600',
+    emojiColor: '#0284C7',
+  },
+  'Finance & Banking': {
+    id: 'Finance & Banking',
+    labelVi: 'Tài chính & Ngân hàng',
+    description: 'Hóa đơn, ngân sách, thanh toán, doanh thu, thuế.',
+    accentBg: 'bg-emerald-50 dark:bg-emerald-950/60',
+    accentText: 'text-emerald-700 dark:text-emerald-300',
+    barColor: 'bg-emerald-600',
+    emojiColor: '#059669',
+  },
+  'HR & Recruitment': {
+    id: 'HR & Recruitment',
+    labelVi: 'Nhân sự & Tuyển dụng',
+    description: 'Ứng viên, phỏng vấn, lương thưởng, phúc lợi.',
+    accentBg: 'bg-amber-50 dark:bg-amber-950/60',
+    accentText: 'text-amber-700 dark:text-amber-300',
+    barColor: 'bg-amber-600',
+    emojiColor: '#D97706',
+  },
+  'Marketing & Sales': {
+    id: 'Marketing & Sales',
+    labelVi: 'Tiếp thị & Bán hàng',
+    description: 'Quảng cáo, chiến dịch, khách hàng, khuyến mãi.',
+    accentBg: 'bg-rose-50 dark:bg-rose-950/60',
+    accentText: 'text-rose-700 dark:text-rose-300',
+    barColor: 'bg-rose-600',
+    emojiColor: '#E11D48',
+  },
+  'Travel & Logistics': {
+    id: 'Travel & Logistics',
+    labelVi: 'Du lịch & Vận chuyển',
+    description: 'Chuyến bay, khách sạn, hải quan, giao nhận kho.',
+    accentBg: 'bg-cyan-50 dark:bg-cyan-950/60',
+    accentText: 'text-cyan-700 dark:text-cyan-300',
+    barColor: 'bg-cyan-600',
+    emojiColor: '#0891B2',
+  },
+  Manufacturing: {
+    id: 'Manufacturing',
+    labelVi: 'Sản xuất & Kỹ thuật',
+    description: 'Lắp ráp, bảo trì, chất lượng, nhà xưởng, an toàn.',
+    accentBg: 'bg-orange-50 dark:bg-orange-950/60',
+    accentText: 'text-orange-700 dark:text-orange-300',
+    barColor: 'bg-orange-600',
+    emojiColor: '#EA580C',
+  },
+  'Daily Business': {
+    id: 'Daily Business',
+    labelVi: 'Giao tiếp công sở',
+    description: 'Hợp đồng, đàm phán, xác nhận, phối hợp dự án.',
+    accentBg: 'bg-blue-50 dark:bg-blue-950/60',
+    accentText: 'text-blue-700 dark:text-blue-300',
+    barColor: 'bg-blue-700',
+    emojiColor: '#1D4ED8',
+  },
+  General: {
+    id: 'General',
+    labelVi: 'Từ vựng nền tảng',
+    description: 'Từ vựng cốt lõi Oxford 3000 & TSL dùng hàng ngày.',
+    accentBg: 'bg-slate-100 dark:bg-slate-800/80',
+    accentText: 'text-slate-700 dark:text-slate-300',
+    barColor: 'bg-slate-600',
+    emojiColor: '#475569',
+  },
+};
+
+export type CardStatus = 'new' | 'learning' | 'review' | 'mastered';
+export type SrsRating = 'again' | 'hard' | 'good' | 'easy';
+export type VocabSource = 'seed' | 'toeic' | 'tsl' | 'oxford3000' | 'custom';
+export type ImageSource =
+  | 'pexels'
+  | 'unsplash'
+  | 'wikipedia'
+  | 'wikimedia'
+  | 'openverse'
+  | 'illustration'
+  | 'none';
+export type AiProvider = 'gemini' | 'openai-compatible';
+
+export interface SeedWord {
+  id: string;
+  word: string;
+  rank: number;
+  ipa?: string;
+  ipaUk?: string;
+  pos?: string;
+  topic: ToeicTopic;
+  viMeaning?: string;
+  enDefinition?: string;
+  exampleEn?: string;
+  exampleVi?: string;
+  mnemonic?: string;
+  imageQuery?: string;
+  source?: VocabSource;
+}
+
+export interface SeedDataset {
+  version: number;
+  generatedAt: string;
+  count: number;
+  enrichedCount: number;
+  sources: string[];
+  words: SeedWord[];
+}
+
+export interface VocabCard {
+  id: string;
+  word: string;
+  rank: number;
+  ipa: string;
+  ipaUk: string;
+  pos: string;
+  topic: ToeicTopic;
+  viMeaning: string;
+  enDefinition: string;
+  exampleEn: string;
+  exampleVi: string;
+  mnemonic: string;
+  imageQuery: string;
+  imageUrl?: string;
+  imageSource?: ImageSource;
+  imageVariantIndex?: number;
+  audioUrlUs?: string;
+  audioUrlUk?: string;
+  source: VocabSource;
+  // Numeric flag (0 | 1) because IndexedDB cannot safely index booleans
+  isEnriched: 0 | 1;
+  enrichedAt?: number;
+  // SM-2 SRS fields
+  status: CardStatus;
+  interval: number; // days (0.5 = 12 hours, 0 = < 1 day)
+  easeFactor: number;
+  repetitions: number;
+  lapses: number;
+  nextReviewDate: number; // timestamp ms
+  lastReviewedAt?: number;
+}
+
+export interface DailyLog {
+  date: string; // YYYY-MM-DD local
+  newStudied: number;
+  reviewed: number;
+  againCount: number;
+  hardCount: number;
+  goodCount: number;
+  easyCount: number;
+}
+
+export interface ImageCacheEntry {
+  wordId: string;
+  url: string;
+  source: ImageSource;
+  blob?: Blob;
+  cachedAt: number;
+}
+
+export interface MetaEntry {
+  key: string;
+  value: string | number;
+}
+
+export interface AppSettings {
+  dailyNewLimit: number;
+  dailyReviewLimit: number;
+  accent: 'US' | 'UK';
+  speechRate: 0.75 | 1;
+  autoPlayAudio: boolean;
+  theme: 'light' | 'dark';
+  aiProvider: AiProvider;
+  geminiApiKey: string;
+  geminiModel: string;
+  openaiBaseUrl: string;
+  openaiApiKey: string;
+  openaiModel: string;
+  pexelsApiKey: string;
+  unsplashAccessKey: string;
+}
+
+export interface AiEnrichmentResult {
+  ipa: string;
+  pos: string;
+  viMeaning: string;
+  topic: ToeicTopic;
+  exampleEn: string;
+  exampleVi: string;
+  mnemonic: string;
+  imageQuery: string;
+}
+
+export interface BackupPayload {
+  schemaVersion: 1;
+  app: 'toeic-3000-pwa';
+  exportedAt: string;
+  words: VocabCard[];
+  dailyLogs: DailyLog[];
+  studyPreferences?: Partial<
+    Pick<AppSettings, 'dailyNewLimit' | 'dailyReviewLimit' | 'accent' | 'speechRate' | 'autoPlayAudio' | 'theme'>
+  >;
+}
+
+export interface SrsPreview {
+  interval: number;
+  easeFactor: number;
+  repetitions: number;
+  lapses: number;
+  status: CardStatus;
+  nextReviewDate: number;
+  labelVi: string;
+}
+
+export type AppTab = 'dashboard' | 'study' | 'topics' | 'settings';
