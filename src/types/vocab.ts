@@ -6,6 +6,8 @@ export const TOEIC_TOPICS = [
   'Travel & Logistics',
   'Manufacturing',
   'Daily Business',
+  'Technology & Media',
+  'Dining, Health & Housing',
   'General',
 ] as const;
 
@@ -85,10 +87,28 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
     barColor: 'bg-blue-700',
     emojiColor: '#1D4ED8',
   },
+  'Technology & Media': {
+    id: 'Technology & Media',
+    labelVi: 'Công nghệ & Truyền thông',
+    description: 'Máy tính, phần mềm, mạng, báo chí, tin tức.',
+    accentBg: 'bg-teal-50 dark:bg-teal-950/60',
+    accentText: 'text-teal-700 dark:text-teal-300',
+    barColor: 'bg-teal-600',
+    emojiColor: '#0D9488',
+  },
+  'Dining, Health & Housing': {
+    id: 'Dining, Health & Housing',
+    labelVi: 'Ẩm thực, Y tế & Đời sống',
+    description: 'Nhà hàng, sức khỏe, căn hộ, sinh hoạt thường nhật.',
+    accentBg: 'bg-lime-50 dark:bg-lime-950/60',
+    accentText: 'text-lime-700 dark:text-lime-300',
+    barColor: 'bg-lime-600',
+    emojiColor: '#65A30D',
+  },
   General: {
     id: 'General',
     labelVi: 'Từ vựng nền tảng',
-    description: 'Từ vựng cốt lõi Oxford 3000 & TSL dùng hàng ngày.',
+    description: 'Từ vựng tổng hợp cốt lõi dùng trong mọi ngữ cảnh.',
     accentBg: 'bg-slate-100 dark:bg-slate-800/80',
     accentText: 'text-slate-700 dark:text-slate-300',
     barColor: 'bg-slate-600',
@@ -98,7 +118,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
 
 export type CardStatus = 'new' | 'learning' | 'review' | 'mastered';
 export type SrsRating = 'again' | 'hard' | 'good' | 'easy';
-export type VocabSource = 'seed' | 'toeic' | 'tsl' | 'oxford3000' | 'custom';
+export type VocabSource = 'seed' | 'toeic' | 'tsl' | 'oxford3000' | 'pdf-v2' | 'custom';
 export type ImageSource =
   | 'pexels'
   | 'unsplash'
@@ -108,6 +128,17 @@ export type ImageSource =
   | 'illustration'
   | 'none';
 export type AiProvider = 'gemini' | 'openai-compatible';
+
+export type BgPreset =
+  | 'default'
+  | 'warm-paper'
+  | 'mint-desk'
+  | 'ocean-mist'
+  | 'sunset-sand'
+  | 'midnight-slate'
+  | 'deep-forest'
+  | 'custom-color'
+  | 'custom-image';
 
 export interface SeedWord {
   id: string;
@@ -129,7 +160,9 @@ export interface SeedWord {
 export interface SeedDataset {
   version: number;
   generatedAt: string;
+  sourceName?: string;
   count: number;
+  withMeaningCount?: number;
   enrichedCount: number;
   sources: string[];
   words: SeedWord[];
@@ -178,6 +211,17 @@ export interface DailyLog {
   easyCount: number;
 }
 
+export interface ReviewEvent {
+  id?: number;
+  wordId: string;
+  word: string;
+  topic: ToeicTopic;
+  rating: SrsRating;
+  wasNew: 0 | 1;
+  date: string; // YYYY-MM-DD local
+  timestamp: number;
+}
+
 export interface ImageCacheEntry {
   wordId: string;
   url: string;
@@ -198,6 +242,10 @@ export interface AppSettings {
   speechRate: 0.75 | 1;
   autoPlayAudio: boolean;
   theme: 'light' | 'dark';
+  bgPreset: BgPreset;
+  customBgColor: string;
+  bgOverlayOpacity: number; // 0..85
+  hasCustomBgImage: boolean;
   aiProvider: AiProvider;
   geminiApiKey: string;
   geminiModel: string;
@@ -220,13 +268,25 @@ export interface AiEnrichmentResult {
 }
 
 export interface BackupPayload {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   app: 'toeic-3000-pwa';
   exportedAt: string;
   words: VocabCard[];
   dailyLogs: DailyLog[];
+  reviewEvents?: ReviewEvent[];
   studyPreferences?: Partial<
-    Pick<AppSettings, 'dailyNewLimit' | 'dailyReviewLimit' | 'accent' | 'speechRate' | 'autoPlayAudio' | 'theme'>
+    Pick<
+      AppSettings,
+      | 'dailyNewLimit'
+      | 'dailyReviewLimit'
+      | 'accent'
+      | 'speechRate'
+      | 'autoPlayAudio'
+      | 'theme'
+      | 'bgPreset'
+      | 'customBgColor'
+      | 'bgOverlayOpacity'
+    >
   >;
 }
 
@@ -240,4 +300,4 @@ export interface SrsPreview {
   labelVi: string;
 }
 
-export type AppTab = 'dashboard' | 'study' | 'topics' | 'settings';
+export type AppTab = 'dashboard' | 'study' | 'topics' | 'journal' | 'settings';

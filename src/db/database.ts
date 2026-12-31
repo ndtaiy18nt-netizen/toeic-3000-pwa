@@ -1,9 +1,13 @@
 import Dexie, { type Table } from 'dexie';
-import type { DailyLog, ImageCacheEntry, MetaEntry, VocabCard } from '../types/vocab';
+import type { DailyLog, ImageCacheEntry, MetaEntry, ReviewEvent, VocabCard } from '../types/vocab';
+
+export const CUSTOM_BG_META_KEY = 'customBgImage';
+export const BG_IMAGE_CHANGED_EVENT = 'toeic3000:bg-image-changed';
 
 export class ToeicDatabase extends Dexie {
   words!: Table<VocabCard, string>;
   dailyLogs!: Table<DailyLog, string>;
+  reviewEvents!: Table<ReviewEvent, number>;
   imageCache!: Table<ImageCacheEntry, string>;
   meta!: Table<MetaEntry, string>;
 
@@ -15,7 +19,29 @@ export class ToeicDatabase extends Dexie {
       imageCache: 'wordId, cachedAt',
       meta: 'key',
     });
+    this.version(2).stores({
+      words: 'id, &word, rank, topic, status, nextReviewDate, isEnriched, source',
+      dailyLogs: 'date',
+      reviewEvents: '++id, wordId, date, timestamp, rating, topic',
+      imageCache: 'wordId, cachedAt',
+      meta: 'key',
+    });
   }
 }
 
 export const db = new ToeicDatabase();
+
+export async function saveCustomBgImage(dataUrl: string): Promise<void> {
+  await db.meta.put({ key: CUSTOM_BG_META_KEY, value: dataUrl });
+  window.dispatchEvent(new CustomEvent(BG_IMAGE_CHANGED_EVENT, { detail: dataUrl }));
+}
+
+export async function loadCustomBgImage(): Promise<string> {
+  const entry = await db.meta.get(CUSTOM_BG_META_KEY);
+  return typeof entry?.value === 'string' ? entry.value : '';
+}
+
+export async function clearCustomBgImage(): Promise<void> {
+  await db.meta.delete(CUSTOM_BG_META_KEY);
+  window.dispatchEvent(new CustomEvent(BG_IMAGE_CHANGED_EVENT, { detail: '' }));
+}

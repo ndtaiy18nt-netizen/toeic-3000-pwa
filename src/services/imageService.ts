@@ -48,6 +48,16 @@ const TOPIC_PALETTES: Record<ToeicTopic, Array<{ bg1: string; bg2: string; accen
     { bg1: '#F8FAFC', bg2: '#E2E8F0', accent: '#0F4C81', accent2: '#D97706', ink: '#0F172A' },
     { bg1: '#ECFDF5', bg2: '#D1FAE5', accent: '#0F766E', accent2: '#0F4C81', ink: '#134E4A' },
   ],
+  'Technology & Media': [
+    { bg1: '#F0FDFA', bg2: '#CCFBF1', accent: '#0D9488', accent2: '#0F4C81', ink: '#115E59' },
+    { bg1: '#ECFEFF', bg2: '#CFFAFE', accent: '#0891B2', accent2: '#0F172A', ink: '#155E75' },
+    { bg1: '#F1F5F9', bg2: '#E0F2FE', accent: '#0369A1', accent2: '#14B8A6', ink: '#0F172A' },
+  ],
+  'Dining, Health & Housing': [
+    { bg1: '#F7FEE7', bg2: '#ECFCCB', accent: '#65A30D', accent2: '#059669', ink: '#365314' },
+    { bg1: '#FFFBEB', bg2: '#FEF3C7', accent: '#D97706', accent2: '#65A30D', ink: '#78350F' },
+    { bg1: '#ECFDF5', bg2: '#DCFCE7', accent: '#059669', accent2: '#0F4C81', ink: '#065F46' },
+  ],
   General: [
     { bg1: '#F1F5F9', bg2: '#E2E8F0', accent: '#0F4C81', accent2: '#64748B', ink: '#1E293B' },
     { bg1: '#EFF6FF', bg2: '#E2E8F0', accent: '#1E40AF', accent2: '#0891B2', ink: '#0F172A' },
@@ -149,6 +159,23 @@ function getTopicSceneSvg(topic: ToeicTopic, accent: string, accent2: string): s
         <path d="M236 188 Q258 172, 274 186 T316 182" stroke="${accent2}" stroke-width="4" stroke-linecap="round" fill="none"/>
         <circle cx="394" cy="182" r="22" fill="${accent2}"/>
         <path d="M385 182l6 6 12-12" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      `;
+    case 'Technology & Media':
+      return `
+        <rect x="195" y="58" width="250" height="148" rx="16" fill="#FFFFFF" fill-opacity="0.95" stroke="${accent}" stroke-opacity="0.16" stroke-width="2"/>
+        <rect x="215" y="76" width="210" height="112" rx="10" fill="${accent}" fill-opacity="0.1"/>
+        <path d="M262 118l-18 14 18 14M378 118l18 14-18 14M332 108l-24 48" stroke="${accent}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <rect x="255" y="212" width="130" height="10" rx="5" fill="${accent}" fill-opacity="0.45"/>
+        <circle cx="445" cy="70" r="18" fill="${accent2}"/>
+        <circle cx="445" cy="70" r="6" fill="#FFFFFF"/>
+      `;
+    case 'Dining, Health & Housing':
+      return `
+        <path d="M200 144 L320 60 L440 144" stroke="${accent}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <rect x="228" y="138" width="184" height="84" rx="14" fill="#FFFFFF" fill-opacity="0.95" stroke="${accent}" stroke-opacity="0.16" stroke-width="2"/>
+        <rect x="292" y="164" width="56" height="58" rx="8" fill="${accent}" fill-opacity="0.22"/>
+        <circle cx="320" cy="116" r="22" fill="${accent2}"/>
+        <path d="M312 116h16M320 108v16" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
       `;
     default:
       return `

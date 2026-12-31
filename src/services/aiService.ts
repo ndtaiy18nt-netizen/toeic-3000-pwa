@@ -58,6 +58,10 @@ function coerceTopic(raw: unknown, fallback: ToeicTopic): ToeicTopic {
   if (norm.includes('travel') || norm.includes('logistic') || norm.includes('ship')) return 'Travel & Logistics';
   if (norm.includes('manufactur') || norm.includes('factory') || norm.includes('prod')) return 'Manufacturing';
   if (norm.includes('office') || norm.includes('admin')) return 'Office';
+  if (norm.includes('tech') || norm.includes('computer') || norm.includes('media') || norm.includes('software') || norm.includes('internet'))
+    return 'Technology & Media';
+  if (norm.includes('dining') || norm.includes('food') || norm.includes('health') || norm.includes('medical') || norm.includes('house') || norm.includes('home'))
+    return 'Dining, Health & Housing';
   if (norm.includes('daily') || norm.includes('business')) return 'Daily Business';
   return fallback;
 }

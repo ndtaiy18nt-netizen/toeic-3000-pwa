@@ -4,16 +4,19 @@ import {
   Download,
   Home,
   Layers,
+  NotebookText,
   Settings,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { AppTab } from '../types/vocab';
+import type { AppSettings, AppTab } from '../types/vocab';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePwaInstall } from '../hooks/usePwaInstall';
+import { useBackgroundStyle } from '../services/settingsStore';
 
 interface LayoutProps {
   activeTab: AppTab;
+  settings: AppSettings;
   onSelectTab: (tab: AppTab) => void;
   children: ReactNode;
   hideChrome?: boolean;
@@ -22,22 +25,34 @@ interface LayoutProps {
 const NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; icon: typeof Home }> = [
   { id: 'dashboard', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: Home },
   { id: 'study', label: 'Học ngay', shortLabel: 'Học', icon: BookOpenCheck },
-  { id: 'topics', label: 'Chủ đề & Kho từ', shortLabel: 'Chủ đề', icon: Layers },
+  { id: 'topics', label: 'Chủ đề', shortLabel: 'Chủ đề', icon: Layers },
+  { id: 'journal', label: 'Nhật ký', shortLabel: 'Nhật ký', icon: NotebookText },
   { id: 'settings', label: 'Cài đặt', shortLabel: 'Cài đặt', icon: Settings },
 ];
 
-export function Layout({ activeTab, onSelectTab, children, hideChrome = false }: LayoutProps) {
+export function Layout({ activeTab, settings, onSelectTab, children, hideChrome = false }: LayoutProps) {
   const isOnline = useOnlineStatus();
   const { canInstall, promptInstall } = usePwaInstall();
+  const bgStyle = useBackgroundStyle(settings);
 
   if (hideChrome) {
-    return <div className="h-[100dvh] w-full overflow-hidden bg-[#F6F7F9] dark:bg-[#0B1220]">{children}</div>;
+    return (
+      <div
+        className="h-[100dvh] w-full overflow-hidden bg-[#F6F7F9] dark:bg-[#0B1220]"
+        style={bgStyle}
+      >
+        {children}
+      </div>
+    );
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#F6F7F9] text-slate-900 dark:bg-[#0B1220] dark:text-slate-100">
+    <div
+      className="flex min-h-[100dvh] flex-col bg-[#F6F7F9] text-slate-900 transition-colors dark:bg-[#0B1220] dark:text-slate-100"
+      style={bgStyle}
+    >
       {/* Desktop & Mobile Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#131C2E]/90">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/88 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#131C2E]/88">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:h-16 sm:px-6">
           <button
             type="button"
@@ -54,7 +69,7 @@ export function Layout({ activeTab, onSelectTab, children, hideChrome = false }:
                 TOEIC 3000
               </span>
               <span className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
-                SRS Flashcards Offline
+                SRS Flashcards v2
               </span>
             </div>
           </button>
@@ -70,10 +85,10 @@ export function Layout({ activeTab, onSelectTab, children, hideChrome = false }:
                   id={`nav-desktop-${item.id}`}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${
                     isActive
                       ? 'bg-[#0F4C81]/10 text-[#0F4C81] dark:bg-sky-500/15 dark:text-sky-300'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -118,10 +133,10 @@ export function Layout({ activeTab, onSelectTab, children, hideChrome = false }:
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-[#131C2E]/95"
+        className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/94 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-[#131C2E]/94"
         aria-label="Điều hướng di động"
       >
-        <div className="grid grid-cols-4 px-2 py-1.5">
+        <div className="grid grid-cols-5 px-1 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -131,20 +146,20 @@ export function Layout({ activeTab, onSelectTab, children, hideChrome = false }:
                 id={`nav-mobile-${item.id}`}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
+                className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition ${
                   isActive
                     ? 'text-[#0F4C81] dark:text-sky-400'
                     : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 <span
-                  className={`flex h-7 w-10 items-center justify-center rounded-full transition ${
+                  className={`flex h-7 w-9 items-center justify-center rounded-full transition ${
                     isActive ? 'bg-[#0F4C81]/12 dark:bg-sky-500/20' : ''
                   }`}
                 >
                   <Icon className="h-4 w-4" />
                 </span>
-                <span>{item.shortLabel}</span>
+                <span className="truncate">{item.shortLabel}</span>
               </button>
             );
           })}

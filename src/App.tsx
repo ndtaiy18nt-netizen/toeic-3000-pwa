@@ -7,6 +7,7 @@ import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
 import { StudyPage } from './pages/StudyPage';
 import { TopicsLibraryPage } from './pages/TopicsLibraryPage';
+import { JournalPage } from './pages/JournalPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 export function App() {
@@ -14,7 +15,7 @@ export function App() {
 
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(0);
-  const [total, setTotal] = useState(3000);
+  const [total, setTotal] = useState(3472);
   const [message, setMessage] = useState('Đang khởi tạo cơ sở dữ liệu cục bộ...');
   const [bootError, setBootError] = useState('');
 
@@ -61,13 +62,8 @@ export function App() {
   return (
     <Layout
       activeTab={activeTab}
-      onSelectTab={(tab) => {
-        if (tab === 'study') {
-          setActiveTab('study');
-        } else {
-          setActiveTab(tab);
-        }
-      }}
+      settings={settings}
+      onSelectTab={(tab) => setActiveTab(tab)}
       hideChrome={activeTab === 'study'}
     >
       {activeTab === 'dashboard' && (
@@ -75,6 +71,7 @@ export function App() {
           settings={settings}
           onStartStudy={handleStartStudy}
           onGoTopics={() => setActiveTab('topics')}
+          onGoJournal={() => setActiveTab('journal')}
           onGoSettings={() => setActiveTab('settings')}
         />
       )}
@@ -96,6 +93,8 @@ export function App() {
           onOpenSettings={() => setActiveTab('settings')}
         />
       )}
+
+      {activeTab === 'journal' && <JournalPage settings={settings} />}
 
       {activeTab === 'settings' && (
         <SettingsPage settings={settings} onUpdateSettings={updateSettings} />

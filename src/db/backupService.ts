@@ -4,6 +4,7 @@ import {
   TOEIC_TOPICS,
   type BackupPayload,
   type DailyLog,
+  type ReviewEvent,
   type ToeicTopic,
   type VocabCard,
 } from '../types/vocab';
@@ -16,17 +17,22 @@ function getDateStamp(): string {
   return `${y}-${m}-${day}`;
 }
 
-export async function exportBackupJson(): Promise<{ wordsCount: number; logsCount: number }> {
-  const [words, dailyLogs] = await Promise.all([db.words.toArray(), db.dailyLogs.toArray()]);
+export async function exportBackupJson(): Promise<{ wordsCount: number; logsCount: number; eventsCount: number }> {
+  const [words, dailyLogs, reviewEvents] = await Promise.all([
+    db.words.toArray(),
+    db.dailyLogs.toArray(),
+    db.reviewEvents.toArray(),
+  ]);
   const settings = loadSettings();
 
   // Intentionally exclude API keys from backup file for security
   const payload: BackupPayload = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     app: 'toeic-3000-pwa',
     exportedAt: new Date().toISOString(),
     words,
     dailyLogs,
+    reviewEvents,
     studyPreferences: {
       dailyNewLimit: settings.dailyNewLimit,
       dailyReviewLimit: settings.dailyReviewLimit,
@@ -34,6 +40,9 @@ export async function exportBackupJson(): Promise<{ wordsCount: number; logsCoun
       speechRate: settings.speechRate,
       autoPlayAudio: settings.autoPlayAudio,
       theme: settings.theme,
+      bgPreset: settings.bgPreset,
+      customBgColor: settings.customBgColor,
+      bgOverlayOpacity: settings.bgOverlayOpacity,
     },
   };
 
@@ -47,7 +56,7 @@ export async function exportBackupJson(): Promise<{ wordsCount: number; logsCoun
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-  return { wordsCount: words.length, logsCount: dailyLogs.length };
+  return { wordsCount: words.length, logsCount: dailyLogs.length, eventsCount: reviewEvents.length };
 }
 
 export interface ParsedCustomWord {
@@ -277,12 +286,28 @@ export async function importBackup(
     ? payload.dailyLogs.filter((l) => l && typeof l.date === 'string')
     : [];
 
-  await db.transaction('rw', db.words, db.dailyLogs, async () => {
+  const cleanEvents: ReviewEvent[] = Array.isArray(payload.reviewEvents)
+    ? payload.reviewEvents
+        .filter((e) => e && typeof e.wordId === 'string' && typeof e.timestamp === 'number')
+        .map((e) => ({
+          wordId: e.wordId,
+          word: e.word,
+          topic: coerceTopic(e.topic),
+          rating: e.rating,
+          wasNew: e.wasNew ? 1 : 0,
+          date: e.date,
+          timestamp: e.timestamp,
+        }))
+    : [];
+
+  await db.transaction('rw', db.words, db.dailyLogs, db.reviewEvents, async () => {
     if (mode === 'replace') {
       await db.words.clear();
       await db.dailyLogs.clear();
+      await db.reviewEvents.clear();
       await db.words.bulkPut(cleanWords);
       await db.dailyLogs.bulkPut(cleanLogs);
+      if (cleanEvents.length > 0) await db.reviewEvents.bulkAdd(cleanEvents);
     } else {
       // Merge: prefer more recently reviewed or enriched records
       const existingWords = await db.words.toArray();
@@ -353,6 +378,13 @@ export async function importBackup(
         }
       }
       if (mergedLogs.length > 0) await db.dailyLogs.bulkPut(mergedLogs);
+
+      if (cleanEvents.length > 0) {
+        const existingEvents = await db.reviewEvents.toArray();
+        const existingKeys = new Set(existingEvents.map((ev) => `${ev.wordId}|${ev.timestamp}`));
+        const newEvents = cleanEvents.filter((ev) => !existingKeys.has(`${ev.wordId}|${ev.timestamp}`));
+        if (newEvents.length > 0) await db.reviewEvents.bulkAdd(newEvents);
+      }
     }
   });
 
@@ -447,7 +479,7 @@ export async function importCustomWords(
 }
 
 export async function resetAllProgress(): Promise<void> {
-  await db.transaction('rw', db.words, db.dailyLogs, async () => {
+  await db.transaction('rw', db.words, db.dailyLogs, db.reviewEvents, async () => {
     await db.words.toCollection().modify((card) => {
       card.status = 'new';
       card.interval = 0;
@@ -458,5 +490,6 @@ export async function resetAllProgress(): Promise<void> {
       delete card.lastReviewedAt;
     });
     await db.dailyLogs.clear();
+    await db.reviewEvents.clear();
   });
 }

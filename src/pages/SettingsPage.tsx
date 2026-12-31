@@ -7,6 +7,8 @@ import {
   Image as ImageIcon,
   Loader2,
   Moon,
+  Palette,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -16,7 +18,9 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { AppSettings, BackupPayload } from '../types/vocab';
-import { hasActiveAiKey } from '../services/settingsStore';
+import { BG_PRESETS, hasActiveAiKey } from '../services/settingsStore';
+import { clearCustomBgImage, saveCustomBgImage } from '../db/database';
+import { ensureDatabaseSeeded } from '../db/seedLoader';
 import { testAiConnection } from '../services/aiService';
 import { clearImageCache, getImageCacheStats } from '../services/imageService';
 import {
@@ -34,6 +38,34 @@ interface SettingsPageProps {
 
 const DAILY_PRESETS = [10, 20, 30, 50];
 
+function compressImageToDataUrl(file: File, maxDim = 1280, quality = 0.78): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Trình duyệt không hỗ trợ xử lý ảnh.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) {
   const [showGeminiKey, setShowGeminiKey] = useState(false);
   const [showOpenaiKey, setShowOpenaiKey] = useState(false);
@@ -43,6 +75,10 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
     count: 0,
     totalBytes: 0,
   });
+
+  const [bgMsg, setBgMsg] = useState('');
+  const [uploadingBg, setUploadingBg] = useState(false);
+  const [syncingVocab, setSyncingVocab] = useState(false);
 
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pendingBackup, setPendingBackup] = useState<BackupPayload | null>(null);
@@ -59,6 +95,33 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
   useEffect(() => {
     void refreshCacheStats();
   }, []);
+
+  const handleUploadBgImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBg(true);
+    setBgMsg('');
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      await saveCustomBgImage(dataUrl);
+      onUpdateSettings({ bgPreset: 'custom-image', hasCustomBgImage: true });
+      setBgMsg('Đã lưu ảnh nền cá nhân (offline trên thiết bị).');
+    } catch (err) {
+      setBgMsg((err as Error)?.message || 'Lỗi tải ảnh nền.');
+    } finally {
+      setUploadingBg(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveBgImage = async () => {
+    await clearCustomBgImage();
+    onUpdateSettings({
+      hasCustomBgImage: false,
+      bgPreset: settings.bgPreset === 'custom-image' ? 'default' : settings.bgPreset,
+    });
+    setBgMsg('Đã xóa ảnh nền cá nhân.');
+  };
 
   const handleTestAi = async () => {
     setTestingAi(true);
@@ -84,10 +147,26 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
       const res = await exportBackupJson();
       setBackupMsg({
         ok: true,
-        text: `Đã xuất ${res.wordsCount.toLocaleString('vi-VN')} từ vựng và ${res.logsCount} ngày lịch sử học (không bao gồm API Key).`,
+        text: `Đã xuất ${res.wordsCount.toLocaleString('vi-VN')} từ, ${res.logsCount} ngày thống kê và ${res.eventsCount} lượt nhật ký (không bao gồm API Key).`,
       });
     } catch (err) {
       setBackupMsg({ ok: false, text: (err as Error)?.message || 'Lỗi khi xuất file JSON.' });
+    }
+  };
+
+  const handleResyncPdfDataset = async () => {
+    setSyncingVocab(true);
+    setBackupMsg(null);
+    try {
+      const res = await ensureDatabaseSeeded(() => {}, true);
+      setBackupMsg({
+        ok: true,
+        text: `Đã đồng bộ bộ từ vựng v2 (PDF): ${res.total.toLocaleString('vi-VN')} từ (giữ nguyên toàn bộ tiến độ SRS & từ tự thêm).`,
+      });
+    } catch (err) {
+      setBackupMsg({ ok: false, text: (err as Error)?.message || 'Không thể đồng bộ dữ liệu.' });
+    } finally {
+      setSyncingVocab(false);
     }
   };
 
@@ -102,7 +181,7 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
       } else {
         setBackupMsg({
           ok: false,
-          text: 'File này là danh sách từ (không phải file backup tiến độ). Hãy import tại mục "Chủ đề & Kho từ".',
+          text: 'File này là danh sách từ (không phải file backup tiến độ). Hãy import tại mục "Chủ đề".',
         });
       }
     } catch (err) {
@@ -135,7 +214,7 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
   const handleResetProgress = async () => {
     await resetAllProgress();
     setConfirmReset(false);
-    setBackupMsg({ ok: true, text: 'Đã đặt lại toàn bộ tiến độ học về trạng thái ban đầu.' });
+    setBackupMsg({ ok: true, text: 'Đã đặt lại toàn bộ tiến độ học và nhật ký về ban đầu.' });
   };
 
   const applyOpenAiPreset = (preset: 'openai' | 'groq' | 'openrouter') => {
@@ -168,13 +247,164 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
           Cài đặt & Sao lưu
         </h1>
-        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Toàn bộ cấu hình và API Key chỉ lưu cục bộ trên thiết bị của bạn.
+        <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
+          Toàn bộ cấu hình, ảnh nền cá nhân và API Key chỉ lưu cục bộ trên thiết bị của bạn.
         </p>
       </div>
 
-      {/* 1. Daily Goals */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      {/* 1. Background Customization (New in v2!) */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
+        <div className="flex items-center gap-2">
+          <Palette className="h-4.5 w-4.5 text-[#0F4C81] dark:text-sky-400" />
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Tùy chỉnh giao diện nền
+          </h2>
+        </div>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Chọn tông nền dịu mắt, màu tùy ý hoặc tải ảnh nền cá nhân (tự nén lưu offline trong trình duyệt).
+        </p>
+
+        {/* Preset Swatches */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+          {BG_PRESETS.map((preset) => {
+            const active = settings.bgPreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                id={`bg-preset-${preset.id}`}
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    bgPreset: preset.id,
+                    theme: preset.isDark ? 'dark' : 'light',
+                  })
+                }
+                className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition ${
+                  active
+                    ? 'border-[#0F4C81] ring-2 ring-[#0F4C81]/25 dark:border-sky-400 dark:ring-sky-400/25'
+                    : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                <span
+                  className="h-10 w-full rounded-lg border border-black/10 shadow-inner"
+                  style={{ background: preset.cssBackground }}
+                />
+                <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  {preset.labelVi}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom Color + Image Upload */}
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-800">
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Màu nền tự chọn
+            </label>
+            <div className="flex items-center gap-2.5">
+              <input
+                type="color"
+                value={settings.customBgColor}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    customBgColor: e.target.value,
+                    bgPreset: 'custom-color',
+                  })
+                }
+                className="h-10 w-14 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700"
+                aria-label="Chọn màu nền tùy chỉnh"
+              />
+              <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
+                {settings.customBgColor.toUpperCase()}
+              </span>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ bgPreset: 'custom-color' })}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                  settings.bgPreset === 'custom-color'
+                    ? 'border-[#0F4C81] bg-[#0F4C81] text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                }`}
+              >
+                Áp dụng màu
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Ảnh nền cá nhân (lưu offline)
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F4C81] px-3 py-2 text-xs font-bold text-white hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500">
+                {uploadingBg ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                Tải ảnh từ máy
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadBgImage}
+                  className="hidden"
+                />
+              </label>
+
+              {settings.hasCustomBgImage && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ bgPreset: 'custom-image' })}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                      settings.bgPreset === 'custom-image'
+                        ? 'border-[#0F4C81] bg-[#0F4C81]/10 text-[#0F4C81] dark:border-sky-400 dark:text-sky-300'
+                        : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    Dùng lại ảnh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveBgImage()}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa ảnh
+                  </button>
+                </>
+              )}
+            </div>
+
+            {settings.hasCustomBgImage && (
+              <div className="pt-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                  <span>Độ phủ làm dịu nền (giúp chữ dễ đọc)</span>
+                  <span className="font-mono font-bold">{settings.bgOverlayOpacity}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={85}
+                  value={settings.bgOverlayOpacity}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      bgOverlayOpacity: Number(e.target.value),
+                      bgPreset: 'custom-image',
+                    })
+                  }
+                  className="mt-1 w-full accent-[#0F4C81]"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {bgMsg && (
+          <p className="mt-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400">{bgMsg}</p>
+        )}
+      </section>
+
+      {/* 2. Daily Goals */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <h2 className="text-base font-bold text-slate-900 dark:text-white">Mục tiêu học mỗi ngày</h2>
         <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div>
@@ -230,11 +460,11 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
         </div>
       </section>
 
-      {/* 2. Audio & Theme */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      {/* 3. Audio & Theme Mode */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <div className="flex items-center gap-2">
           <Volume2 className="h-4.5 w-4.5 text-[#0F4C81] dark:text-sky-400" />
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">Phát âm & Giao diện</h2>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Phát âm & Chế độ chữ</h2>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
@@ -293,7 +523,7 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Giao diện</span>
+            <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Chế độ thẻ</span>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <button
                 type="button"
@@ -324,8 +554,8 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
         </div>
       </section>
 
-      {/* 3. AI Provider Configuration */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      {/* 4. AI Provider Configuration */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4.5 w-4.5 text-amber-500" />
@@ -343,7 +573,6 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
           API Key được trình duyệt gọi trực tiếp tới Gemini/OpenAI, không gửi qua bất kỳ máy chủ trung gian nào và không đi kèm file backup JSON.
         </p>
 
-        {/* Provider Selector */}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -515,8 +744,8 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
         </div>
       </section>
 
-      {/* 4. Image API Keys (Optional) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      {/* 5. Image API Keys (Optional) */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ImageIcon className="h-4.5 w-4.5 text-[#0F4C81] dark:text-sky-400" />
@@ -564,13 +793,13 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
         </div>
       </section>
 
-      {/* 5. Backup / Restore */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      {/* 6. Backup / Restore & v2 Resync */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <h2 className="text-base font-bold text-slate-900 dark:text-white">
-          Sao lưu & Đồng bộ thủ công (PC ↔ Android)
+          Sao lưu, Đồng bộ & Dữ liệu v2 (PC ↔ Android)
         </h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Xuất file JSON chứa toàn bộ từ vựng, dữ liệu AI đã lưu và tiến độ SRS để chuyển sang thiết bị khác hoặc sao lưu an toàn.
+          Xuất file JSON chứa toàn bộ từ vựng, dữ liệu AI, tiến độ SRS và nhật ký ôn tập để chuyển sang thiết bị khác hoặc sao lưu an toàn.
         </p>
 
         {backupMsg && (
@@ -601,6 +830,16 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
             Import dữ liệu (.json)
             <input type="file" accept=".json" onChange={handleImportFile} className="hidden" />
           </label>
+
+          <button
+            type="button"
+            disabled={syncingVocab}
+            onClick={() => void handleResyncPdfDataset()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingVocab ? 'animate-spin' : ''}`} />
+            Đồng bộ lại bộ PDF v2
+          </button>
 
           {!confirmReset ? (
             <button
@@ -679,8 +918,8 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
         )}
       </section>
 
-      {/* 6. PWA Install */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      {/* 7. PWA Install */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <div className="flex items-center gap-2">
           <Smartphone className="h-4.5 w-4.5 text-[#0F4C81] dark:text-sky-400" />
           <h2 className="text-base font-bold text-slate-900 dark:text-white">

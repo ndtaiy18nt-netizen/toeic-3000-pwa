@@ -1,8 +1,69 @@
-import { useEffect, useState } from 'react';
-import type { AppSettings } from '../types/vocab';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { BG_IMAGE_CHANGED_EVENT, loadCustomBgImage } from '../db/database';
+import type { AppSettings, BgPreset } from '../types/vocab';
 
 const STORAGE_KEY = 'toeic3000_settings_v1';
 const SETTINGS_EVENT = 'toeic3000:settings-changed';
+
+export interface BgPresetMeta {
+  id: BgPreset;
+  labelVi: string;
+  isDark: boolean;
+  swatch: string;
+  cssBackground: string;
+}
+
+export const BG_PRESETS: BgPresetMeta[] = [
+  {
+    id: 'default',
+    labelVi: 'Mặc định',
+    isDark: false,
+    swatch: '#F6F7F9',
+    cssBackground: '#F6F7F9',
+  },
+  {
+    id: 'warm-paper',
+    labelVi: 'Giấy ấm',
+    isDark: false,
+    swatch: '#FBF6EC',
+    cssBackground: 'linear-gradient(160deg, #FDF8EF 0%, #F4EBDA 100%)',
+  },
+  {
+    id: 'mint-desk',
+    labelVi: 'Xanh bạc hà',
+    isDark: false,
+    swatch: '#ECF7F3',
+    cssBackground: 'linear-gradient(160deg, #F0FAF6 0%, #DFEFE9 100%)',
+  },
+  {
+    id: 'ocean-mist',
+    labelVi: 'Sương đại dương',
+    isDark: false,
+    swatch: '#EAF3FB',
+    cssBackground: 'linear-gradient(160deg, #F0F6FC 0%, #DDEBF7 100%)',
+  },
+  {
+    id: 'sunset-sand',
+    labelVi: 'Hoàng hôn ấm',
+    isDark: false,
+    swatch: '#FAF0EA',
+    cssBackground: 'linear-gradient(160deg, #FCF3EC 0%, #F3E2D8 100%)',
+  },
+  {
+    id: 'midnight-slate',
+    labelVi: 'Đêm xanh sâu',
+    isDark: true,
+    swatch: '#0B1220',
+    cssBackground: 'linear-gradient(160deg, #0B1220 0%, #111D33 100%)',
+  },
+  {
+    id: 'deep-forest',
+    labelVi: 'Rừng đêm',
+    isDark: true,
+    swatch: '#0B1815',
+    cssBackground: 'linear-gradient(160deg, #0B1815 0%, #112621 100%)',
+  },
+];
 
 export const DEFAULT_SETTINGS: AppSettings = {
   dailyNewLimit: 20,
@@ -11,6 +72,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   speechRate: 1,
   autoPlayAudio: false,
   theme: 'light',
+  bgPreset: 'default',
+  customBgColor: '#EEF2F6',
+  bgOverlayOpacity: 35,
+  hasCustomBgImage: false,
   aiProvider: 'gemini',
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
@@ -21,11 +86,27 @@ export const DEFAULT_SETTINGS: AppSettings = {
   unsplashAccessKey: '',
 };
 
+const VALID_PRESETS: BgPreset[] = [
+  'default',
+  'warm-paper',
+  'mint-desk',
+  'ocean-mist',
+  'sunset-sand',
+  'midnight-slate',
+  'deep-forest',
+  'custom-color',
+  'custom-image',
+];
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const bgPreset: BgPreset = VALID_PRESETS.includes(parsed.bgPreset as BgPreset)
+      ? (parsed.bgPreset as BgPreset)
+      : 'default';
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -34,6 +115,13 @@ export function loadSettings(): AppSettings {
       speechRate: parsed.speechRate === 0.75 ? 0.75 : 1,
       accent: parsed.accent === 'UK' ? 'UK' : 'US',
       theme: parsed.theme === 'dark' ? 'dark' : 'light',
+      bgPreset,
+      customBgColor:
+        typeof parsed.customBgColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.customBgColor)
+          ? parsed.customBgColor
+          : DEFAULT_SETTINGS.customBgColor,
+      bgOverlayOpacity: Math.max(0, Math.min(85, Number(parsed.bgOverlayOpacity ?? DEFAULT_SETTINGS.bgOverlayOpacity))),
+      hasCustomBgImage: Boolean(parsed.hasCustomBgImage),
       aiProvider: parsed.aiProvider === 'openai-compatible' ? 'openai-compatible' : 'gemini',
     };
   } catch {
@@ -110,4 +198,55 @@ export function useSettings() {
     updateSettings: patchSettings,
     replaceSettings: saveSettings,
   };
+}
+
+export function useBackgroundStyle(settings: AppSettings): CSSProperties {
+  const [customImg, setCustomImg] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    if (settings.bgPreset === 'custom-image' || settings.hasCustomBgImage) {
+      void loadCustomBgImage().then((dataUrl) => {
+        if (active) setCustomImg(dataUrl);
+      });
+    }
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      setCustomImg(typeof detail === 'string' ? detail : '');
+    };
+    window.addEventListener(BG_IMAGE_CHANGED_EVENT, onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(BG_IMAGE_CHANGED_EVENT, onChanged);
+    };
+  }, [settings.bgPreset, settings.hasCustomBgImage]);
+
+  if (settings.bgPreset === 'custom-image' && customImg) {
+    const alpha = Math.max(0, Math.min(85, settings.bgOverlayOpacity)) / 100;
+    const scrim =
+      settings.theme === 'dark'
+        ? `rgba(11, 18, 32, ${alpha})`
+        : `rgba(246, 247, 249, ${alpha})`;
+    return {
+      backgroundImage: `linear-gradient(${scrim}, ${scrim}), url("${customImg}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundAttachment: 'fixed',
+    };
+  }
+
+  if (settings.bgPreset === 'custom-color') {
+    return {
+      backgroundColor: settings.customBgColor,
+    };
+  }
+
+  const preset = BG_PRESETS.find((p) => p.id === settings.bgPreset);
+  if (preset && preset.id !== 'default') {
+    return {
+      background: preset.cssBackground,
+    };
+  }
+
+  return {};
 }

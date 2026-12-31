@@ -232,9 +232,9 @@ export function StudyPage({
   const progressPct = queue.length > 0 ? Math.min(100, Math.round((currentIndex / queue.length) * 100)) : 100;
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F6F7F9] dark:bg-[#0B1220]">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-transparent">
       {/* Compact Study Top Bar */}
-      <header className="shrink-0 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 sm:px-6 dark:border-slate-800 dark:bg-[#131C2E]/95">
+      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 px-3 py-2.5 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-[#131C2E]/90">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <button

@@ -6,13 +6,16 @@ import {
   Briefcase,
   Building2,
   CheckCircle2,
+  Cpu,
   Factory,
   Flame,
   Globe,
   Megaphone,
+  NotebookText,
   Plane,
   Sparkles,
   Users,
+  Utensils,
   Wallet,
 } from 'lucide-react';
 import { db } from '../db/database';
@@ -31,6 +34,7 @@ interface DashboardPageProps {
   settings: AppSettings;
   onStartStudy: (topic: ToeicTopic | 'ALL') => void;
   onGoTopics: () => void;
+  onGoJournal: () => void;
   onGoSettings: () => void;
 }
 
@@ -42,6 +46,8 @@ const TOPIC_ICON: Record<ToeicTopic, typeof Briefcase> = {
   'Travel & Logistics': Plane,
   Manufacturing: Factory,
   'Daily Business': Briefcase,
+  'Technology & Media': Cpu,
+  'Dining, Health & Housing': Utensils,
   General: Globe,
 };
 
@@ -49,6 +55,7 @@ export function DashboardPage({
   settings,
   onStartStudy,
   onGoTopics,
+  onGoJournal,
   onGoSettings,
 }: DashboardPageProps) {
   const [batchOpen, setBatchOpen] = useState(false);
@@ -72,24 +79,19 @@ export function DashboardPage({
     let learning = 0;
     let newTotal = 0;
     let dueNow = 0;
-    let enrichedTotal = 0;
+    let withMeaningTotal = 0;
+    let withExampleTotal = 0;
 
-    const topicCounts: Record<ToeicTopic, { total: number; mastered: number; due: number }> = {
-      Office: { total: 0, mastered: 0, due: 0 },
-      'Finance & Banking': { total: 0, mastered: 0, due: 0 },
-      'HR & Recruitment': { total: 0, mastered: 0, due: 0 },
-      'Marketing & Sales': { total: 0, mastered: 0, due: 0 },
-      'Travel & Logistics': { total: 0, mastered: 0, due: 0 },
-      Manufacturing: { total: 0, mastered: 0, due: 0 },
-      'Daily Business': { total: 0, mastered: 0, due: 0 },
-      General: { total: 0, mastered: 0, due: 0 },
-    };
+    const topicCounts = Object.fromEntries(
+      TOEIC_TOPICS.map((t) => [t, { total: 0, mastered: 0, due: 0 }])
+    ) as Record<ToeicTopic, { total: number; mastered: number; due: number }>;
 
     const dueList: VocabCard[] = [];
     const newList: VocabCard[] = [];
 
     for (const w of words) {
-      if (w.isEnriched === 1 || (w.viMeaning && w.exampleEn)) enrichedTotal += 1;
+      if (w.viMeaning) withMeaningTotal += 1;
+      if (w.isEnriched === 1 || (w.viMeaning && w.exampleEn)) withExampleTotal += 1;
       const t = topicCounts[w.topic] || topicCounts.General;
       t.total += 1;
 
@@ -129,7 +131,8 @@ export function DashboardPage({
       newTodayRemaining: Math.min(newTotal, remainingNewQuota),
       todayNewStudied,
       todayReviewed,
-      enrichedTotal,
+      withMeaningTotal,
+      withExampleTotal,
       streak: calculateStreak(logs),
       topicCounts,
       todayQueue,
@@ -150,27 +153,27 @@ export function DashboardPage({
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
             Sẵn sàng cho phiên học hôm nay
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Kho {stats.total.toLocaleString('vi-VN')} từ TOEIC · Đã sẵn sàng nghĩa & ví dụ cho{' '}
-            <strong className="text-slate-700 dark:text-slate-200">
-              {stats.enrichedTotal.toLocaleString('vi-VN')}
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            Bộ <strong className="text-slate-900 dark:text-white">{stats.total.toLocaleString('vi-VN')} từ TOEIC</strong> (PDF v2) ·{' '}
+            <strong className="text-[#0F4C81] dark:text-sky-400">
+              {stats.withMeaningTotal.toLocaleString('vi-VN')}
             </strong>{' '}
-            từ offline
+            từ đã có nghĩa Việt · {stats.withExampleTotal.toLocaleString('vi-VN')} từ có ví dụ
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-sm font-bold text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50/95 px-3.5 py-1.5 text-sm font-bold text-amber-700 backdrop-blur-xs dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-300">
             <Flame className="h-4 w-4 text-amber-500" />
             <span>{stats.streak} ngày liên tiếp</span>
           </div>
           <button
             type="button"
             onClick={onGoSettings}
-            className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition sm:inline-flex ${
+            className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-xs transition sm:inline-flex ${
               hasAiKey
-                ? 'border-sky-200 bg-sky-50 text-[#0F4C81] hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                ? 'border-sky-200 bg-sky-50/95 text-[#0F4C81] hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/60 dark:text-sky-300'
+                : 'border-slate-200 bg-white/95 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-300'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -232,7 +235,7 @@ export function DashboardPage({
 
       {/* 4 Summary Stat Tiles */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+        <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Cần ôn hôm nay</p>
           <p className="mt-1.5 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
             {stats.dueTodayCount}
@@ -240,7 +243,7 @@ export function DashboardPage({
           <p className="mt-0.5 text-[11px] text-slate-400">Tổng chờ ôn: {stats.dueNow}</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+        <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Từ mới còn lại</p>
           <p className="mt-1.5 text-2xl font-extrabold text-[#0F4C81] dark:text-sky-400">
             {stats.newTodayRemaining}
@@ -250,7 +253,7 @@ export function DashboardPage({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+        <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Đã thuộc vững</p>
           <p className="mt-1.5 text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
             {stats.mastered}
@@ -260,20 +263,30 @@ export function DashboardPage({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Đang học / Chưa học</p>
-          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-white">
-            {stats.learning}
-            <span className="text-sm font-medium text-slate-400"> / {stats.newTotal}</span>
+        <button
+          type="button"
+          onClick={onGoJournal}
+          className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-xs backdrop-blur-xs transition hover:border-[#0F4C81]/40 dark:border-slate-800 dark:bg-[#131C2E]/95 dark:hover:border-sky-500/40"
+        >
+          <p className="flex items-center gap-1 text-xs font-semibold text-[#0F4C81] dark:text-sky-400">
+            <NotebookText className="h-3.5 w-3.5" />
+            Nhật ký học
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-400">Ôn lại theo SM-2</p>
-        </div>
+          <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-white">
+            {stats.mastered + stats.learning}
+          </p>
+          <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Copy từ → AI tạo bài tập →
+          </p>
+        </button>
       </section>
 
       {/* Segmented Mastery Bar */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#131C2E]">
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Tiến độ 3000 từ vựng TOEIC</h2>
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            Tiến độ {stats.total.toLocaleString('vi-VN')} từ vựng TOEIC
+          </h2>
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {stats.mastered + stats.learning} / {stats.total} đã bắt đầu
@@ -307,10 +320,12 @@ export function DashboardPage({
         </div>
       </section>
 
-      {/* Topics Quick Access */}
+      {/* Topics Quick Access (10 specific TOEIC topics) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">Học theo chủ đề TOEIC</h2>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Học theo chủ đề TOEIC ({TOEIC_TOPICS.length})
+          </h2>
           <button
             type="button"
             onClick={onGoTopics}
@@ -321,7 +336,7 @@ export function DashboardPage({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {TOEIC_TOPICS.map((topic) => {
             const meta = TOPIC_META[topic];
             const Icon = TOPIC_ICON[topic];
@@ -333,28 +348,28 @@ export function DashboardPage({
                 key={topic}
                 type="button"
                 onClick={() => onStartStudy(topic)}
-                className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-[#0F4C81]/40 hover:shadow-sm dark:border-slate-800 dark:bg-[#131C2E] dark:hover:border-sky-500/40"
+                className="group flex flex-col rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 text-left shadow-xs backdrop-blur-xs transition hover:border-[#0F4C81]/40 hover:shadow-sm dark:border-slate-800 dark:bg-[#131C2E]/95 dark:hover:border-sky-500/40"
               >
                 <div className="flex items-center justify-between">
                   <span
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
                   >
-                    <Icon className="h-4.5 w-4.5" />
+                    <Icon className="h-4 w-4" />
                   </span>
                   {c.due > 0 && (
-                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
                       {c.due} ôn
                     </span>
                   )}
                 </div>
-                <p className="mt-3 text-sm font-bold text-slate-900 group-hover:text-[#0F4C81] dark:text-white dark:group-hover:text-sky-300">
+                <p className="mt-2.5 text-xs font-bold text-slate-900 group-hover:text-[#0F4C81] dark:text-white dark:group-hover:text-sky-300">
                   {topic}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">{meta.labelVi}</p>
-                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div className={`h-full rounded-full ${meta.barColor}`} style={{ width: `${pct}%` }} />
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                <div className="mt-1 flex items-center justify-between text-[10px] font-medium text-slate-400">
                   <span>
                     {c.mastered}/{c.total} từ
                   </span>

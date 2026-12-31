@@ -176,7 +176,7 @@ export async function applyReviewToDb(card: VocabCard, rating: SrsRating): Promi
 
   const todayKey = getTodayDateKey(new Date(now));
 
-  await db.transaction('rw', db.words, db.dailyLogs, async () => {
+  await db.transaction('rw', db.words, db.dailyLogs, db.reviewEvents, async () => {
     await db.words.put(updatedCard);
     const existingLog = await db.dailyLogs.get(todayKey);
     const log: DailyLog = existingLog || {
@@ -200,6 +200,15 @@ export async function applyReviewToDb(card: VocabCard, rating: SrsRating): Promi
     else log.easyCount += 1;
 
     await db.dailyLogs.put(log);
+    await db.reviewEvents.add({
+      wordId: card.id,
+      word: card.word,
+      topic: card.topic,
+      rating,
+      wasNew: wasNew ? 1 : 0,
+      date: todayKey,
+      timestamp: now,
+    });
   });
 
   return updatedCard;
