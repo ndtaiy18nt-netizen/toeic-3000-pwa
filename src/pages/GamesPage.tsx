@@ -5,13 +5,16 @@ import {
   CheckCircle2,
   Clock,
   Flame,
+  Footprints,
   Gamepad2,
   Headphones,
   LayoutGrid,
   Play,
+  Rocket,
   RotateCcw,
   Sparkles,
   SpellCheck,
+  Swords,
   Timer,
   Trophy,
   Volume2,
@@ -44,6 +47,9 @@ import {
   saveGameResult,
 } from '../services/gameEngine';
 import { playWordAudio } from '../services/audioService';
+import { PixelRpgGame } from '../components/games/PixelRpgGame';
+import { PixelShooterGame } from '../components/games/PixelShooterGame';
+import { PixelRunnerGame } from '../components/games/PixelRunnerGame';
 import { SpeedQuizGame } from '../components/games/SpeedQuizGame';
 import { WordMatchGame } from '../components/games/WordMatchGame';
 import { ListeningGame } from '../components/games/ListeningGame';
@@ -78,6 +84,33 @@ const GAME_META: Record<
     btnClass: string;
   }
 > = {
+  'pixel-rpg': {
+    title: 'RPG Đấu Quái Pixel',
+    subtitle: 'Chọn đúng nghĩa tung chưởng diệt quái & Boss rồng! Có nhân vật Bác sĩ áo blouse khi học bộ Y tế.',
+    badge: 'PIXEL RPG',
+    icon: Swords,
+    accentBg: 'bg-teal-50 dark:bg-teal-950/70',
+    accentText: 'text-teal-700 dark:text-teal-300',
+    btnClass: 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-600 dark:hover:bg-teal-500',
+  },
+  'pixel-shooter': {
+    title: 'Bắn Thiên Thạch Pixel',
+    subtitle: 'Phi thuyền bắn tia laser phá hủy thiên thạch mang đúng từ tiếng Anh trước khi chạm khiên!',
+    badge: 'ARCADE SHOOTER',
+    icon: Rocket,
+    accentBg: 'bg-sky-50 dark:bg-sky-950/70',
+    accentText: 'text-[#0F4C81] dark:text-sky-300',
+    btnClass: 'bg-[#0F4C81] hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500',
+  },
+  'pixel-runner': {
+    title: 'Chạy Đua Từ Vựng Pixel',
+    subtitle: 'Chuyển làn Trên / Dưới tránh bẫy, gom sao vàng theo đúng nghĩa tiếng Việt với nút Tăng tốc.',
+    badge: 'PIXEL RUNNER',
+    icon: Footprints,
+    accentBg: 'bg-amber-50 dark:bg-amber-950/70',
+    accentText: 'text-amber-700 dark:text-amber-300',
+    btnClass: 'bg-amber-600 hover:bg-amber-700 dark:bg-amber-600 dark:hover:bg-amber-500',
+  },
   'speed-quiz': {
     title: 'Trắc nghiệm Tốc độ',
     subtitle: 'Phản xạ nhanh 4 lựa chọn Anh ↔ Việt, nhân điểm combo và tùy chọn đếm ngược 12 giây.',
@@ -116,7 +149,8 @@ const GAME_META: Record<
   },
 };
 
-const GAME_ORDER: GameType[] = ['speed-quiz', 'word-match', 'listening', 'scramble'];
+const ARCADE_ORDER: GameType[] = ['pixel-rpg', 'pixel-shooter', 'pixel-runner'];
+const CLASSIC_ORDER: GameType[] = ['speed-quiz', 'word-match', 'listening', 'scramble'];
 
 export function GamesPage({
   settings,
@@ -231,6 +265,45 @@ export function GamesPage({
 
   if (view === 'playing') {
     const exitToHub = () => setView('hub');
+    if (selectedGame === 'pixel-rpg') {
+      return (
+        <PixelRpgGame
+          deck={activeDeck}
+          distractorPool={distractorPool}
+          config={config}
+          settings={settings}
+          poolNote={poolNote}
+          onComplete={handleComplete}
+          onExit={exitToHub}
+        />
+      );
+    }
+    if (selectedGame === 'pixel-shooter') {
+      return (
+        <PixelShooterGame
+          deck={activeDeck}
+          distractorPool={distractorPool}
+          config={config}
+          settings={settings}
+          poolNote={poolNote}
+          onComplete={handleComplete}
+          onExit={exitToHub}
+        />
+      );
+    }
+    if (selectedGame === 'pixel-runner') {
+      return (
+        <PixelRunnerGame
+          deck={activeDeck}
+          distractorPool={distractorPool}
+          config={config}
+          settings={settings}
+          poolNote={poolNote}
+          onComplete={handleComplete}
+          onExit={exitToHub}
+        />
+      );
+    }
     if (selectedGame === 'speed-quiz') {
       return (
         <SpeedQuizGame
@@ -459,7 +532,7 @@ export function GamesPage({
             Mini Game luyện từ TOEIC
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            4 trò chơi ngắn giúp ghi nhớ sâu nghĩa, âm thanh và chính tả — chạy 100% offline.
+            7 trò chơi (3 game điện tử Pixel + 4 chế độ luyện nhanh) — chạy 100% offline.
           </p>
         </div>
 
@@ -592,9 +665,93 @@ export function GamesPage({
         )}
       </section>
 
-      {/* 2x2 Game Cards Grid */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {GAME_ORDER.map((gt) => {
+      {/* Retro Pixel-Art Arcade Section (3 games) */}
+      <section id="section-pixel-arcade" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 font-mono text-xs text-amber-300 dark:bg-sky-500/20">
+                8B
+              </span>
+              Trò chơi điện tử Pixel (Arcade · 3 game)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Đồ họa pixel cổ điển + hiệu ứng âm thanh 8-bit · tự đổi nhân vật Bác sĩ khi chơi Bộ Y tế.
+            </p>
+          </div>
+          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300 dark:bg-slate-800">
+            60 FPS · OFFLINE
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {ARCADE_ORDER.map((gt) => {
+            const meta = GAME_META[gt];
+            const Icon = meta.icon;
+            const mStats = gameStats.modes[gt];
+
+            return (
+              <article
+                key={gt}
+                id={`game-card-${gt}`}
+                className="flex flex-col justify-between gap-4 rounded-3xl border-2 border-slate-800/15 bg-white/95 p-5 shadow-xs backdrop-blur-xs transition hover:border-slate-800/40 hover:shadow-sm dark:border-slate-700 dark:bg-[#131C2E]/95 dark:hover:border-sky-500/50"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <span
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-current/20 ${meta.accentBg} ${meta.accentText}`}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+
+                    {mStats.playsCount > 0 ? (
+                      <div className="text-right">
+                        <p className="font-mono text-xs font-extrabold text-slate-900 dark:text-white">
+                          {mStats.bestScore.toLocaleString('vi-VN')} đ
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-400">
+                          Combo: x{mStats.bestCombo}
+                        </p>
+                      </div>
+                    ) : (
+                      <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-amber-300 dark:bg-slate-800">
+                        {meta.badge}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {meta.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      {meta.subtitle}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  id={`btn-play-${gt}`}
+                  onClick={() => startGame(gt)}
+                  className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold text-white shadow-xs transition active:scale-[0.98] ${meta.btnClass}`}
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Vào chơi
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Classic Practice Drills Grid (4 modes) */}
+      <section className="space-y-3">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          Luyện tập nhanh (4 chế độ)
+        </h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {CLASSIC_ORDER.map((gt) => {
           const meta = GAME_META[gt];
           const Icon = meta.icon;
           const mStats = gameStats.modes[gt];
@@ -705,6 +862,7 @@ export function GamesPage({
             </article>
           );
         })}
+        </div>
       </section>
     </div>
   );

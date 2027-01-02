@@ -298,7 +298,7 @@ export function DashboardPage({
               Luyện tập qua Mini Game
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Trắc nghiệm tốc độ · Ghép cặp · Nghe đoán từ · Xếp chữ chính tả
+              RPG Đấu Quái Pixel · Bắn Thiên Thạch · Chạy Đua Pixel · Trắc nghiệm · Ghép cặp
             </p>
           </div>
         </div>

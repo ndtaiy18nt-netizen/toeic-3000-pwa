@@ -365,7 +365,14 @@ export interface SrsPreview {
 
 export type AppTab = 'dashboard' | 'study' | 'games' | 'topics' | 'journal' | 'settings';
 
-export type GameType = 'speed-quiz' | 'word-match' | 'listening' | 'scramble';
+export type GameType =
+  | 'pixel-rpg'
+  | 'pixel-shooter'
+  | 'pixel-runner'
+  | 'speed-quiz'
+  | 'word-match'
+  | 'listening'
+  | 'scramble';
 export type GamePoolMode = 'studied' | 'healthcare' | 'topic' | 'all';
 export type QuizDirection = 'en-to-vi' | 'vi-to-en' | 'mixed';
 

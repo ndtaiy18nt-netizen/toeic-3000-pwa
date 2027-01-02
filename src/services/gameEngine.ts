@@ -13,7 +13,15 @@ import { getTodayDateKey } from './srsEngine';
 
 const GAME_STATS_KEY = 'toeic3000_game_stats_v1';
 
-const GAME_TYPES: GameType[] = ['speed-quiz', 'word-match', 'listening', 'scramble'];
+const GAME_TYPES: GameType[] = [
+  'pixel-rpg',
+  'pixel-shooter',
+  'pixel-runner',
+  'speed-quiz',
+  'word-match',
+  'listening',
+  'scramble',
+];
 
 function emptyModeStats(): GameModeStats {
   return {
@@ -30,6 +38,9 @@ export function createEmptyGameStats(): GameStatsStore {
     totalCorrect: 0,
     totalAttempted: 0,
     modes: {
+      'pixel-rpg': emptyModeStats(),
+      'pixel-shooter': emptyModeStats(),
+      'pixel-runner': emptyModeStats(),
       'speed-quiz': emptyModeStats(),
       'word-match': emptyModeStats(),
       listening: emptyModeStats(),
