@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#0F4C81"/>
+  <rect x="26" y="22" width="76" height="84" rx="14" fill="#1D64A3" transform="rotate(-6 64 64)"/>
+  <rect x="24" y="24" width="80" height="80" rx="14" fill="#FFFFFF"/>
+  <rect x="34" y="34" width="28" height="8" rx="4" fill="#D97706"/>
+  <text x="64" y="79" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="800" fill="#0F4C81" letter-spacing="-1.5">T3</text>
+  <rect x="34" y="90" width="60" height="5" rx="2.5" fill="#CBD5E1"/>
+</svg>
