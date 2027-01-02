@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -7,7 +8,9 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import { TOPIC_META, type AppSettings, type SrsRating, type StudyTopicFilter, type VocabCard } from '../types/vocab';
+import { db } from '../db/database';
+import { type AppSettings, type CustomTopicTag, type SrsRating, type StudyTopicFilter, type VocabCard } from '../types/vocab';
+import { resolveTopicDisplay } from '../utils/topicTags';
 import { applyReviewToDb, buildStudyQueue, previewRatings } from '../services/srsEngine';
 import { hasActiveAiKey } from '../services/settingsStore';
 import { enrichAndSaveCard } from '../services/aiService';
@@ -86,6 +89,11 @@ export function StudyPage({
 
   const attemptedLazyIdsRef = useRef<Set<string>>(new Set());
   const hasAiKey = hasActiveAiKey(settings);
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
 
   const loadQueue = useCallback(
     async (extra = 0) => {
@@ -252,9 +260,10 @@ export function StudyPage({
                   ? 'Lộ trình tổng hợp'
                   : topic === 'HEALTHCARE'
                     ? 'Bộ Nhân viên Y tế (3 vai trò)'
-                    : TOPIC_META[topic]?.category === 'healthcare'
-                      ? TOPIC_META[topic].labelVi
-                      : topic}
+                    : (() => {
+                        const meta = resolveTopicDisplay(topic, customMap);
+                        return meta.isHealthcare || meta.isCustom ? meta.labelVi : topic;
+                      })()}
               </p>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {Math.min(currentIndex + (currentCard ? 1 : 0), queue.length)} / {queue.length} thẻ

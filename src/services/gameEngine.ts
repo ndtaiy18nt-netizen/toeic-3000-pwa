@@ -1,14 +1,14 @@
 import { db } from '../db/database';
-import {
-  isHealthcareTopic,
-  type DailyLog,
-  type GameConfig,
-  type GameModeStats,
-  type GameResultSummary,
-  type GameStatsStore,
-  type GameType,
-  type VocabCard,
+import type {
+  DailyLog,
+  GameConfig,
+  GameModeStats,
+  GameResultSummary,
+  GameStatsStore,
+  GameType,
+  VocabCard,
 } from '../types/vocab';
+import { cardHasTopic, cardIsHealthcare, getCardTopics } from '../utils/topicTags';
 import { getTodayDateKey } from './srsEngine';
 
 const GAME_STATS_KEY = 'toeic3000_game_stats_v1';
@@ -157,7 +157,7 @@ export function buildGameDeck(
     }
     selected = shuffleArray(selected);
   } else if (config.poolMode === 'healthcare') {
-    const medicalCards = validPool.filter((w) => isHealthcareTopic(w.topic));
+    const medicalCards = validPool.filter((w) => cardIsHealthcare(w));
     selected = dedupeDeck(shuffleArray(medicalCards)).slice(0, targetCount);
     if (selected.length < targetCount) {
       const medCount = selected.length;
@@ -165,12 +165,12 @@ export function buildGameDeck(
       note = `Bộ Y tế hiện có ${medCount} từ phù hợp — đã bổ sung thêm từ khác để đủ ${selected.length} lượt.`;
     }
   } else if (config.poolMode === 'topic') {
-    const topicCards = validPool.filter((w) => w.topic === config.topic);
+    const topicCards = validPool.filter((w) => cardHasTopic(w, config.topic));
     selected = dedupeDeck(shuffleArray(topicCards)).slice(0, targetCount);
     if (selected.length < targetCount) {
       const topicCount = selected.length;
       appendUnique(shuffleArray(validPool));
-      note = `Chủ đề ${config.topic} có ${topicCount} từ phù hợp — đã bổ sung thêm từ khác để đủ ${selected.length} lượt.`;
+      note = `Chủ đề này có ${topicCount} từ phù hợp — đã bổ sung thêm từ khác để đủ ${selected.length} lượt.`;
     }
   } else {
     selected = dedupeDeck(shuffleArray(validPool)).slice(0, targetCount);
@@ -187,6 +187,8 @@ export function pickDistractors(target: VocabCard, pool: VocabCard[], count = 3)
   const chosen: VocabCard[] = [];
   const usedWords = new Set<string>([normalizeWord(target.word)]);
   const usedMeanings = new Set<string>([normalizeMeaning(target.viMeaning)]);
+  const targetTagSet = new Set(getCardTopics(target));
+  const sharesTag = (c: VocabCard) => getCardTopics(c).some((t) => targetTagSet.has(t));
 
   const tryAddFrom = (candidates: VocabCard[]) => {
     const shuffled = shuffleArray(candidates);
@@ -202,24 +204,24 @@ export function pickDistractors(target: VocabCard, pool: VocabCard[], count = 3)
     }
   };
 
-  // Tier 1: same topic AND same part of speech
+  // Tier 1: shares at least one tag AND same part of speech
   if (target.pos?.trim()) {
     const targetPos = target.pos.trim().toLowerCase();
     tryAddFrom(
       pool.filter(
-        (c) => c.topic === target.topic && (c.pos || '').trim().toLowerCase() === targetPos
+        (c) => sharesTag(c) && (c.pos || '').trim().toLowerCase() === targetPos
       )
     );
   }
 
-  // Tier 2: same topic
+  // Tier 2: shares at least one tag
   if (chosen.length < count) {
-    tryAddFrom(pool.filter((c) => c.topic === target.topic));
+    tryAddFrom(pool.filter(sharesTag));
   }
 
   // Tier 2.5: sibling healthcare roles stay contextually relevant
-  if (chosen.length < count && isHealthcareTopic(target.topic)) {
-    tryAddFrom(pool.filter((c) => isHealthcareTopic(c.topic)));
+  if (chosen.length < count && cardIsHealthcare(target)) {
+    tryAddFrom(pool.filter((c) => cardIsHealthcare(c)));
   }
 
   // Tier 3: entire pool

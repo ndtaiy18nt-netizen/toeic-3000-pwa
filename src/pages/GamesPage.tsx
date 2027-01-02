@@ -25,7 +25,6 @@ import { db } from '../db/database';
 import {
   GENERAL_TOEIC_TOPICS,
   HEALTHCARE_TOPICS,
-  isHealthcareTopic,
   TOEIC_TOPICS,
   TOPIC_META,
   type AppSettings,
@@ -35,9 +34,10 @@ import {
   type GameStatsStore,
   type GameType,
   type QuizDirection,
-  type ToeicTopic,
+  type TopicTag,
   type VocabCard,
 } from '../types/vocab';
+import { cardIsHealthcare, getCardTopics } from '../utils/topicTags';
 import {
   buildGameDeck,
   formatDuration,
@@ -160,6 +160,7 @@ export function GamesPage({
   onGoStudy,
 }: GamesPageProps) {
   const allWords = useLiveQuery(() => db.words.toArray(), []);
+  const customTopics = useLiveQuery(() => db.customTopics.orderBy('createdAt').toArray(), []) || [];
 
   const [view, setView] = useState<'hub' | 'playing' | 'summary'>('hub');
   const [selectedGame, setSelectedGame] = useState<GameType>('speed-quiz');
@@ -197,13 +198,15 @@ export function GamesPage({
     const words = allWords || [];
     const valid = words.filter((w) => Boolean(w.viMeaning?.trim()));
     const studied = valid.filter((w) => w.status !== 'new');
-    const healthcare = valid.filter((w) => isHealthcareTopic(w.topic));
+    const healthcare = valid.filter((w) => cardIsHealthcare(w));
     const scrambleEligible = valid.filter(isScrambleEligible);
     const byTopic = Object.fromEntries(
       TOEIC_TOPICS.map((t) => [t, 0])
-    ) as Record<ToeicTopic, number>;
+    ) as Record<TopicTag, number>;
     for (const w of valid) {
-      byTopic[w.topic] = (byTopic[w.topic] || 0) + 1;
+      for (const tag of getCardTopics(w)) {
+        byTopic[tag] = (byTopic[tag] || 0) + 1;
+      }
     }
     return {
       totalValid: valid.length,
@@ -630,7 +633,7 @@ export function GamesPage({
             <select
               id="game-topic-select"
               value={config.topic}
-              onChange={(e) => setConfig((prev) => ({ ...prev, topic: e.target.value as ToeicTopic }))}
+              onChange={(e) => setConfig((prev) => ({ ...prev, topic: e.target.value as TopicTag }))}
               className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-[#0F4C81] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
               <optgroup label="Bộ Nhân viên Y tế (3 vai trò)">
@@ -640,6 +643,15 @@ export function GamesPage({
                   </option>
                 ))}
               </optgroup>
+              {customTopics.length > 0 && (
+                <optgroup label="Tag chủ đề tự tạo">
+                  {customTopics.map((ct) => (
+                    <option key={ct.id} value={ct.id}>
+                      {ct.name} ({poolStats.byTopic[ct.id] || 0} từ)
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label="Bộ TOEIC 3000 (10 chủ đề)">
                 {GENERAL_TOEIC_TOPICS.map((t) => (
                   <option key={t} value={t}>

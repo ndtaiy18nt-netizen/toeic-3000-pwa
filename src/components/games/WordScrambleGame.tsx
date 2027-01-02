@@ -9,8 +9,10 @@ import {
   Trophy,
   Volume2,
 } from 'lucide-react';
-import type { AppSettings, GameConfig, GameResultSummary, VocabCard } from '../../types/vocab';
-import { TOPIC_META } from '../../types/vocab';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import type { AppSettings, CustomTopicTag, GameConfig, GameResultSummary, VocabCard } from '../../types/vocab';
+import { resolveTopicDisplay } from '../../utils/topicTags';
 import { scrambleLetters, type ScrambledTile } from '../../services/gameEngine';
 import { playWordAudio } from '../../services/audioService';
 
@@ -31,6 +33,11 @@ export function WordScrambleGame({
   onComplete,
   onExit,
 }: WordScrambleGameProps) {
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
   const tilesPerCard = useMemo<ScrambledTile[][]>(
     () => deck.map((card) => scrambleLetters(card.word)),
     [deck]
@@ -294,7 +301,7 @@ export function WordScrambleGame({
 
   if (!currentCard) return null;
 
-  const meta = TOPIC_META[currentCard.topic] || TOPIC_META.General;
+  const meta = resolveTopicDisplay(currentCard.topic, customMap);
   const progressPct = ((index + (status !== 'playing' ? 1 : 0)) / deck.length) * 100;
   const isCompactWord = targetWord.length >= 10;
 
@@ -351,7 +358,7 @@ export function WordScrambleGame({
         <section className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 text-center shadow-sm backdrop-blur-xs sm:p-6 dark:border-slate-800 dark:bg-[#131C2E]/95">
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${meta.accentBg} ${meta.accentText}`}>
-              {currentCard.topic}
+              {meta.shortLabel}
             </span>
             {currentCard.pos && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

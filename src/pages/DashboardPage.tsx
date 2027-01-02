@@ -14,15 +14,15 @@ import { db } from '../db/database';
 import {
   GENERAL_TOEIC_TOPICS,
   HEALTHCARE_TOPICS,
-  isHealthcareTopic,
   TOEIC_TOPICS,
   TOPIC_META,
   type AppSettings,
   type StudyTopicFilter,
-  type ToeicTopic,
+  type TopicTag,
   type VocabCard,
 } from '../types/vocab';
 import { TOPIC_ICON } from '../utils/topicIcons';
+import { cardIsHealthcare, getCardTopics } from '../utils/topicTags';
 import { calculateStreak, getTodayDateKey } from '../services/srsEngine';
 import { getActiveAiLabel, hasActiveAiKey } from '../services/settingsStore';
 import { BatchEnrichModal } from '../components/BatchEnrichModal';
@@ -75,7 +75,7 @@ export function DashboardPage({
 
     const topicCounts = Object.fromEntries(
       TOEIC_TOPICS.map((t) => [t, { total: 0, mastered: 0, due: 0 }])
-    ) as Record<ToeicTopic, { total: number; mastered: number; due: number }>;
+    ) as Record<TopicTag, { total: number; mastered: number; due: number }>;
 
     const dueList: VocabCard[] = [];
     const newList: VocabCard[] = [];
@@ -83,14 +83,25 @@ export function DashboardPage({
     for (const w of words) {
       if (w.viMeaning) withMeaningTotal += 1;
       if (w.isEnriched === 1 || (w.viMeaning && w.exampleEn)) withExampleTotal += 1;
-      const t = topicCounts[w.topic] || topicCounts.General;
-      t.total += 1;
-      const isMed = isHealthcareTopic(w.topic);
+
+      const tags = getCardTopics(w);
+      const isMed = cardIsHealthcare(w);
+      const isMastered = w.status === 'mastered';
+      const isDue = w.status !== 'new' && w.nextReviewDate <= now;
+
+      for (const tag of tags) {
+        if (!topicCounts[tag]) {
+          topicCounts[tag] = { total: 0, mastered: 0, due: 0 };
+        }
+        topicCounts[tag].total += 1;
+        if (isMastered) topicCounts[tag].mastered += 1;
+        if (isDue) topicCounts[tag].due += 1;
+      }
+
       if (isMed) healthcareTotal += 1;
 
-      if (w.status === 'mastered') {
+      if (isMastered) {
         mastered += 1;
-        t.mastered += 1;
         if (isMed) healthcareMastered += 1;
       } else if (w.status === 'new') {
         newTotal += 1;
@@ -99,9 +110,8 @@ export function DashboardPage({
         learning += 1;
       }
 
-      if (w.status !== 'new' && w.nextReviewDate <= now) {
+      if (isDue) {
         dueNow += 1;
-        t.due += 1;
         if (isMed) healthcareDue += 1;
         dueList.push(w);
       }
@@ -118,7 +128,6 @@ export function DashboardPage({
 
     return {
       total: words.length,
-      toeicTotal: words.length - healthcareTotal,
       healthcareTotal,
       healthcareMastered,
       healthcareDue,
@@ -154,11 +163,7 @@ export function DashboardPage({
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             <strong className="text-slate-900 dark:text-white">
-              {stats.toeicTotal.toLocaleString('vi-VN')} TOEIC
-            </strong>{' '}
-            +{' '}
-            <strong className="text-teal-700 dark:text-teal-300">
-              {stats.healthcareTotal} Y tế
+              {stats.total.toLocaleString('vi-VN')} từ vựng
             </strong>{' '}
             ·{' '}
             <strong className="text-[#0F4C81] dark:text-sky-400">

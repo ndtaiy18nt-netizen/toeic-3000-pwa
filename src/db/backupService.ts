@@ -3,11 +3,14 @@ import { loadSettings, patchSettings } from '../services/settingsStore';
 import {
   TOEIC_TOPICS,
   type BackupPayload,
+  type CustomTopicTag,
   type DailyLog,
   type ReviewEvent,
   type ToeicTopic,
+  type TopicTag,
   type VocabCard,
 } from '../types/vocab';
+import { getCardTopics, normalizeCardTopics } from '../utils/topicTags';
 
 function getDateStamp(): string {
   const d = new Date();
@@ -18,20 +21,27 @@ function getDateStamp(): string {
 }
 
 export async function exportBackupJson(): Promise<{ wordsCount: number; logsCount: number; eventsCount: number }> {
-  const [words, dailyLogs, reviewEvents, customAppAvatar] = await Promise.all([
+  const [words, customTopics, dailyLogs, reviewEvents, customAppAvatar] = await Promise.all([
     db.words.toArray(),
+    db.customTopics.toArray(),
     db.dailyLogs.toArray(),
     db.reviewEvents.toArray(),
     loadCustomAppAvatar(),
   ]);
   const settings = loadSettings();
 
+  const normalizedWords: VocabCard[] = words.map((w) => {
+    const topics = getCardTopics(w);
+    return { ...w, topic: topics[0], topics };
+  });
+
   // Intentionally exclude API keys from backup file for security
   const payload: BackupPayload = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     app: 'toeic-3000-pwa',
     exportedAt: new Date().toISOString(),
-    words,
+    words: normalizedWords,
+    customTopics,
     dailyLogs,
     reviewEvents,
     customAppAvatar: customAppAvatar || undefined,
@@ -59,14 +69,15 @@ export async function exportBackupJson(): Promise<{ wordsCount: number; logsCoun
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-  return { wordsCount: words.length, logsCount: dailyLogs.length, eventsCount: reviewEvents.length };
+  return { wordsCount: normalizedWords.length, logsCount: dailyLogs.length, eventsCount: reviewEvents.length };
 }
 
 export interface ParsedCustomWord {
   word: string;
   ipa?: string;
   pos?: string;
-  topic?: ToeicTopic;
+  topic?: TopicTag;
+  topics?: TopicTag[];
   viMeaning?: string;
   enDefinition?: string;
   exampleEn?: string;
@@ -136,6 +147,25 @@ function coerceTopic(raw?: string): ToeicTopic {
   return 'General';
 }
 
+function parseTopicList(raw: unknown): TopicTag[] {
+  if (Array.isArray(raw)) {
+    const mapped = raw
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter(Boolean)
+      .map((t) => (t.startsWith('tag-') ? t : coerceTopic(t)));
+    return normalizeCardTopics(mapped);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const parts = raw
+      .split(/[;|,]/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((t) => (t.startsWith('tag-') ? t : coerceTopic(t)));
+    return normalizeCardTopics(parts);
+  }
+  return ['General'];
+}
+
 export function parseCsvWordlist(text: string): ParsedCustomWord[] {
   const clean = text.replace(/^\uFEFF/, '').trim();
   if (!clean) return [];
@@ -174,11 +204,14 @@ export function parseCsvWordlist(text: string): ParsedCustomWord[] {
   for (const r of dataRows) {
     const word = pick(r, ['word', 'english', 'term', 'name'], 0).toLowerCase();
     if (!word || !/^[a-z][a-z' -]{0,40}$/i.test(word)) continue;
+    const rawTopics = pick(r, ['topics', 'tags', 'topic', 'category'], 3);
+    const parsedTopics = parseTopicList(rawTopics);
     results.push({
       word,
       ipa: pick(r, ['ipa', 'phonetic'], 1),
       pos: pick(r, ['pos', 'partofspeech', 'type'], 2),
-      topic: coerceTopic(pick(r, ['topic', 'category'], 3)),
+      topic: parsedTopics[0],
+      topics: parsedTopics,
       viMeaning: pick(r, ['vimeaning', 'meaning', 'vietnamese', 'translation'], 4),
       exampleEn: pick(r, ['exampleen', 'example', 'sentence'], 5),
       exampleVi: pick(r, ['examplevi', 'exampletranslation'], 6),
@@ -223,11 +256,13 @@ export function parseImportText(text: string, fileName = ''): ParsedImportResult
         if (!item || typeof item !== 'object') continue;
         const w = String(item.word || item.name || '').trim().toLowerCase();
         if (!w || !/^[a-z][a-z' -]{0,40}$/i.test(w)) continue;
+        const parsedTopics = parseTopicList(item.topics ?? item.topic);
         words.push({
           word: w,
           ipa: typeof item.ipa === 'string' ? item.ipa : '',
           pos: typeof item.pos === 'string' ? item.pos : '',
-          topic: coerceTopic(item.topic),
+          topic: parsedTopics[0],
+          topics: parsedTopics,
           viMeaning: typeof item.viMeaning === 'string' ? item.viMeaning : '',
           enDefinition: typeof item.enDefinition === 'string' ? item.enDefinition : '',
           exampleEn: typeof item.exampleEn === 'string' ? item.exampleEn : '',
@@ -258,11 +293,35 @@ export async function importBackup(
   payload: BackupPayload,
   mode: 'merge' | 'replace'
 ): Promise<{ importedWords: number; importedLogs: number }> {
+  const validColors = new Set(['sky', 'teal', 'emerald', 'amber', 'rose', 'indigo', 'orange', 'slate']);
+  const cleanCustomTopics: CustomTopicTag[] = Array.isArray(payload.customTopics)
+    ? payload.customTopics
+        .filter((c) => c && typeof c.id === 'string' && c.id.trim() && typeof c.name === 'string' && c.name.trim())
+        .map((c) => ({
+          id: c.id.trim(),
+          name: c.name.trim().slice(0, 40),
+          color: validColors.has(c.color) ? c.color : 'sky',
+          description: typeof c.description === 'string' && c.description.trim() ? c.description.trim() : undefined,
+          createdAt: Number(c.createdAt) || Date.now(),
+        }))
+    : [];
+
+  const customIdSet = new Set(cleanCustomTopics.map((c) => c.id));
+  const coerceOrKeepTag = (raw: unknown): TopicTag => {
+    if (typeof raw !== 'string') return 'General';
+    const trimmed = raw.trim();
+    if (!trimmed) return 'General';
+    if (trimmed.startsWith('tag-') || customIdSet.has(trimmed)) return trimmed;
+    return coerceTopic(trimmed);
+  };
+
   const cleanWords: VocabCard[] = payload.words
     .filter((w) => w && typeof w.word === 'string' && w.word.trim().length > 0)
     .map((w, idx) => {
       const id = w.id || w.word.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const isEnriched: 0 | 1 = w.viMeaning?.trim() && w.exampleEn?.trim() ? 1 : w.isEnriched ? 1 : 0;
+      const rawTopics = Array.isArray(w.topics) && w.topics.length > 0 ? w.topics : w.topic ? [w.topic] : ['General'];
+      const topics = normalizeCardTopics(rawTopics.map(coerceOrKeepTag));
       return {
         ...w,
         id,
@@ -271,7 +330,8 @@ export async function importBackup(
         ipa: w.ipa || '',
         ipaUk: w.ipaUk || w.ipa || '',
         pos: w.pos || '',
-        topic: coerceTopic(w.topic),
+        topic: topics[0],
+        topics,
         viMeaning: w.viMeaning || '',
         enDefinition: w.enDefinition || '',
         exampleEn: w.exampleEn || '',
@@ -299,7 +359,7 @@ export async function importBackup(
         .map((e) => ({
           wordId: e.wordId,
           word: e.word,
-          topic: coerceTopic(e.topic),
+          topic: coerceOrKeepTag(e.topic),
           rating: e.rating,
           wasNew: e.wasNew ? 1 : 0,
           date: e.date,
@@ -307,27 +367,62 @@ export async function importBackup(
         }))
     : [];
 
-  await db.transaction('rw', db.words, db.dailyLogs, db.reviewEvents, async () => {
+  await db.transaction('rw', db.words, db.customTopics, db.dailyLogs, db.reviewEvents, async () => {
     if (mode === 'replace') {
       await db.words.clear();
+      await db.customTopics.clear();
       await db.dailyLogs.clear();
       await db.reviewEvents.clear();
+      if (cleanCustomTopics.length > 0) await db.customTopics.bulkPut(cleanCustomTopics);
       await db.words.bulkPut(cleanWords);
       await db.dailyLogs.bulkPut(cleanLogs);
       if (cleanEvents.length > 0) await db.reviewEvents.bulkAdd(cleanEvents);
     } else {
-      // Merge: prefer more recently reviewed or enriched records
+      // Merge custom topics first, remapping IDs if a tag name collides with an existing local tag
+      const existingCustom = await db.customTopics.toArray();
+      const byId = new Map(existingCustom.map((c) => [c.id, c]));
+      const byNameLower = new Map(existingCustom.map((c) => [c.name.trim().toLowerCase(), c]));
+      const idRemap = new Map<string, string>();
+      const newCustomToPut: CustomTopicTag[] = [];
+
+      for (const ct of cleanCustomTopics) {
+        if (byId.has(ct.id)) continue;
+        const nameClash = byNameLower.get(ct.name.trim().toLowerCase());
+        if (nameClash) {
+          idRemap.set(ct.id, nameClash.id);
+          continue;
+        }
+        newCustomToPut.push(ct);
+        byId.set(ct.id, ct);
+        byNameLower.set(ct.name.trim().toLowerCase(), ct);
+      }
+      if (newCustomToPut.length > 0) {
+        await db.customTopics.bulkPut(newCustomToPut);
+      }
+
+      const remapTag = (t: TopicTag): TopicTag => idRemap.get(t) || t;
+
+      // Merge: prefer more recently reviewed or enriched records and union topic tags
       const existingWords = await db.words.toArray();
       const existingMap = new Map(existingWords.map((e) => [e.id, e]));
       const toPut: VocabCard[] = [];
 
-      for (const incoming of cleanWords) {
+      for (const rawIncoming of cleanWords) {
+        const remappedIncomingTopics = normalizeCardTopics(getCardTopics(rawIncoming).map(remapTag));
+        const incoming: VocabCard = {
+          ...rawIncoming,
+          topics: remappedIncomingTopics,
+          topic: remappedIncomingTopics[0],
+        };
         const cur = existingMap.get(incoming.id);
         if (!cur) {
           toPut.push(incoming);
         } else {
           const keepIncomingProgress = (incoming.lastReviewedAt || 0) >= (cur.lastReviewedAt || 0);
           const preferIncomingContent = incoming.isEnriched === 1 && (cur.isEnriched === 0 || (incoming.enrichedAt || 0) >= (cur.enrichedAt || 0));
+          const mergedTopics = preferIncomingContent
+            ? normalizeCardTopics([...getCardTopics(incoming), ...getCardTopics(cur)])
+            : normalizeCardTopics([...getCardTopics(cur), ...getCardTopics(incoming)]);
 
           toPut.push({
             ...cur,
@@ -336,7 +431,6 @@ export async function importBackup(
                   ipa: incoming.ipa || cur.ipa,
                   ipaUk: incoming.ipaUk || cur.ipaUk,
                   pos: incoming.pos || cur.pos,
-                  topic: incoming.topic || cur.topic,
                   viMeaning: incoming.viMeaning || cur.viMeaning,
                   enDefinition: incoming.enDefinition || cur.enDefinition,
                   exampleEn: incoming.exampleEn || cur.exampleEn,
@@ -358,6 +452,8 @@ export async function importBackup(
                   lastReviewedAt: incoming.lastReviewedAt,
                 }
               : {}),
+            topic: mergedTopics[0],
+            topics: mergedTopics,
             imageUrl: cur.imageUrl || incoming.imageUrl,
             imageSource: cur.imageSource || incoming.imageSource,
           });
@@ -389,7 +485,9 @@ export async function importBackup(
       if (cleanEvents.length > 0) {
         const existingEvents = await db.reviewEvents.toArray();
         const existingKeys = new Set(existingEvents.map((ev) => `${ev.wordId}|${ev.timestamp}`));
-        const newEvents = cleanEvents.filter((ev) => !existingKeys.has(`${ev.wordId}|${ev.timestamp}`));
+        const newEvents = cleanEvents
+          .filter((ev) => !existingKeys.has(`${ev.wordId}|${ev.timestamp}`))
+          .map((ev) => ({ ...ev, topic: remapTag(ev.topic) }));
         if (newEvents.length > 0) await db.reviewEvents.bulkAdd(newEvents);
       }
     }
@@ -426,15 +524,23 @@ export async function importCustomWords(
       continue;
     }
     const existing = byWord.get(cleanWord);
+    const incomingTopics =
+      Array.isArray(r.topics) && r.topics.length > 0 ? r.topics : r.topic ? [r.topic] : [];
+
     if (existing) {
       const viMeaning = r.viMeaning?.trim() || existing.viMeaning;
       const exampleEn = r.exampleEn?.trim() || existing.exampleEn;
       const isEnriched: 0 | 1 = viMeaning && exampleEn ? 1 : existing.isEnriched;
+      const mergedTopics =
+        incomingTopics.length > 0
+          ? normalizeCardTopics([...getCardTopics(existing), ...incomingTopics])
+          : getCardTopics(existing);
       const merged: VocabCard = {
         ...existing,
         ipa: r.ipa?.trim() || existing.ipa,
         pos: r.pos?.trim() || existing.pos,
-        topic: r.topic || existing.topic,
+        topic: mergedTopics[0],
+        topics: mergedTopics,
         viMeaning,
         enDefinition: r.enDefinition?.trim() || existing.enDefinition,
         exampleEn,
@@ -452,6 +558,7 @@ export async function importCustomWords(
       const viMeaning = (r.viMeaning || '').trim();
       const exampleEn = (r.exampleEn || '').trim();
       const isEnriched: 0 | 1 = viMeaning && exampleEn ? 1 : 0;
+      const initialTopics = normalizeCardTopics(incomingTopics.length > 0 ? incomingTopics : ['General']);
       const card: VocabCard = {
         id,
         word: cleanWord,
@@ -459,7 +566,8 @@ export async function importCustomWords(
         ipa: (r.ipa || '').trim(),
         ipaUk: (r.ipa || '').trim(),
         pos: (r.pos || '').trim(),
-        topic: r.topic || 'General',
+        topic: initialTopics[0],
+        topics: initialTopics,
         viMeaning,
         enDefinition: (r.enDefinition || '').trim(),
         exampleEn,

@@ -1,5 +1,13 @@
 import Dexie, { type Table } from 'dexie';
-import type { DailyLog, ImageCacheEntry, MetaEntry, ReviewEvent, VocabCard } from '../types/vocab';
+import type {
+  CustomTopicTag,
+  DailyLog,
+  ImageCacheEntry,
+  MetaEntry,
+  ReviewEvent,
+  VocabCard,
+} from '../types/vocab';
+import { normalizeCardTopics } from '../utils/topicTags';
 
 export const CUSTOM_BG_META_KEY = 'customBgImage';
 export const BG_IMAGE_CHANGED_EVENT = 'toeic3000:bg-image-changed';
@@ -8,6 +16,7 @@ export const APP_AVATAR_CHANGED_EVENT = 'toeic3000:app-avatar-changed';
 
 export class ToeicDatabase extends Dexie {
   words!: Table<VocabCard, string>;
+  customTopics!: Table<CustomTopicTag, string>;
   dailyLogs!: Table<DailyLog, string>;
   reviewEvents!: Table<ReviewEvent, number>;
   imageCache!: Table<ImageCacheEntry, string>;
@@ -28,6 +37,25 @@ export class ToeicDatabase extends Dexie {
       imageCache: 'wordId, cachedAt',
       meta: 'key',
     });
+    this.version(3)
+      .stores({
+        words: 'id, &word, rank, topic, *topics, status, nextReviewDate, isEnriched, source',
+        customTopics: 'id, &name, createdAt',
+        dailyLogs: 'date',
+        reviewEvents: '++id, wordId, date, timestamp, rating, topic',
+        imageCache: 'wordId, cachedAt',
+        meta: 'key',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('words')
+          .toCollection()
+          .modify((card: Partial<VocabCard>) => {
+            const nextTopics = normalizeCardTopics(card.topics, card.topic);
+            card.topics = nextTopics;
+            card.topic = nextTopics[0];
+          });
+      });
   }
 }
 

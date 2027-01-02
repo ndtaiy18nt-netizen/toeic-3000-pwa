@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, Flame, Heart, Music, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
 import {
-  TOPIC_META,
   type AppSettings,
+  type CustomTopicTag,
   type GameConfig,
   type GameResultSummary,
   type VocabCard,
 } from '../../types/vocab';
+import { resolveTopicDisplay } from '../../utils/topicTags';
 import { pickDistractors, shuffleArray } from '../../services/gameEngine';
 import { playWordAudio } from '../../services/audioService';
 import {
@@ -61,6 +64,11 @@ export function PixelShooterGame({
   onComplete,
   onExit,
 }: PixelShooterGameProps) {
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
   const waves = useMemo<WaveData[]>(() => {
     return deck.map((target) => {
       const distractors = pickDistractors(target, distractorPool, 2);
@@ -446,7 +454,7 @@ export function PixelShooterGame({
 
   if (!current) return null;
 
-  const meta = TOPIC_META[current.target.topic] || TOPIC_META.General;
+  const meta = resolveTopicDisplay(current.target.topic, customMap);
 
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-2xl flex-col overflow-hidden px-3 py-2.5 sm:px-4 sm:py-4">
@@ -523,7 +531,7 @@ export function PixelShooterGame({
         <section className="shrink-0 rounded-2xl border-2 border-slate-200 bg-white/95 px-4 py-3 text-center shadow-xs backdrop-blur-xs dark:border-slate-700 dark:bg-[#131C2E]/95">
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.accentBg} ${meta.accentText}`}>
-              {current.target.topic}
+              {meta.shortLabel}
             </span>
             {current.target.pos && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

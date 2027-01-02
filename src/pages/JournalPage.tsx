@@ -17,14 +17,19 @@ import {
 import { db } from '../db/database';
 import {
   isHealthcareTopic,
-  TOEIC_TOPICS,
-  TOPIC_META,
   type AppSettings,
+  type CustomTopicTag,
   type SrsRating,
   type StudyTopicFilter,
-  type ToeicTopic,
+  type TopicTag,
   type VocabCard,
 } from '../types/vocab';
+import {
+  getAllOrderedTopicIds,
+  getCardTopics,
+  normalizeCardTopics,
+  resolveTopicDisplay,
+} from '../utils/topicTags';
 import { getTodayDateKey } from '../services/srsEngine';
 import { playWordAudio } from '../services/audioService';
 
@@ -50,7 +55,8 @@ interface JournalWordEntry {
   ipa: string;
   viMeaning: string;
   exampleEn: string;
-  topic: ToeicTopic;
+  topic: TopicTag;
+  topics: TopicTag[];
   status: VocabCard['status'];
   reviewCount: number;
   lastTimestamp: number;
@@ -96,7 +102,9 @@ function formatWordsForCopy(
   items: JournalWordEntry[],
   format: CopyFormat,
   groupByTopic: boolean,
-  periodLabel: string
+  periodLabel: string,
+  orderedTopicIds: TopicTag[],
+  customMap: Map<string, CustomTopicTag>
 ): string {
   if (items.length === 0) return '';
 
@@ -113,17 +121,22 @@ function formatWordsForCopy(
 
   let wordListBlock = '';
   if (groupByTopic) {
-    const groups = new Map<ToeicTopic, JournalWordEntry[]>();
+    // Group each unique word exactly once under its primary tag (item.topic = item.topics[0])
+    const groups = new Map<TopicTag, JournalWordEntry[]>();
     for (const item of items) {
       const arr = groups.get(item.topic) || [];
       arr.push(item);
       groups.set(item.topic, arr);
     }
     const sections: string[] = [];
-    for (const topic of TOEIC_TOPICS) {
+    for (const topic of orderedTopicIds) {
       const arr = groups.get(topic);
       if (!arr || arr.length === 0) continue;
-      sections.push(`[${topic} - ${TOPIC_META[topic].labelVi}] (${arr.length} từ)\n${arr.map(renderLine).join('\n')}`);
+      const meta = resolveTopicDisplay(topic, customMap);
+      const heading = meta.isCustom
+        ? `${meta.labelVi}`
+        : `${topic} - ${meta.labelVi}`;
+      sections.push(`[${heading}] (${arr.length} từ)\n${arr.map(renderLine).join('\n')}`);
     }
     wordListBlock = sections.join('\n\n');
   } else {
@@ -195,7 +208,14 @@ export function JournalPage({ settings }: JournalPageProps) {
   const [copiedBanner, setCopiedBanner] = useState('');
 
   const allWords = useLiveQuery(() => db.words.toArray(), []);
+  const customTopics = useLiveQuery(() => db.customTopics.orderBy('createdAt').toArray(), []) || [];
   const allEvents = useLiveQuery(() => db.reviewEvents.orderBy('timestamp').reverse().toArray(), []);
+
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
+  const orderedTopicIds = useMemo(() => getAllOrderedTopicIds(customTopics), [customTopics]);
 
   const periodRange = useMemo(() => {
     if (scope === 'day') {
@@ -244,6 +264,7 @@ export function JournalPage({ settings }: JournalPageProps) {
       const card = wordMap.get(ev.wordId);
       const existing = map.get(ev.wordId);
       if (!existing) {
+        const entryTopics = card ? getCardTopics(card) : normalizeCardTopics([ev.topic]);
         map.set(ev.wordId, {
           wordId: ev.wordId,
           word: card?.word || ev.word,
@@ -251,7 +272,8 @@ export function JournalPage({ settings }: JournalPageProps) {
           ipa: card?.ipa || '',
           viMeaning: card?.viMeaning || '',
           exampleEn: card?.exampleEn || '',
-          topic: card?.topic || ev.topic,
+          topic: entryTopics[0],
+          topics: entryTopics,
           status: card?.status || 'learning',
           reviewCount: 1,
           lastTimestamp: ev.timestamp,
@@ -278,6 +300,7 @@ export function JournalPage({ settings }: JournalPageProps) {
       const dKey = getTodayDateKey(new Date(w.lastReviewedAt));
       if (!periodRange.matches(dKey)) continue;
       turns += 1;
+      const entryTopics = getCardTopics(w);
       map.set(w.id, {
         wordId: w.id,
         word: w.word,
@@ -285,7 +308,8 @@ export function JournalPage({ settings }: JournalPageProps) {
         ipa: w.ipa,
         viMeaning: w.viMeaning,
         exampleEn: w.exampleEn,
-        topic: w.topic,
+        topic: entryTopics[0],
+        topics: entryTopics,
         status: w.status,
         reviewCount: Math.max(1, w.repetitions + w.lapses),
         lastTimestamp: w.lastReviewedAt,
@@ -300,22 +324,24 @@ export function JournalPage({ settings }: JournalPageProps) {
   }, [allWords, allEvents, periodRange]);
 
   const topicCounts = useMemo(() => {
-    const counts: Partial<Record<ToeicTopic, number>> = {};
+    const counts: Record<TopicTag, number> = {};
     for (const e of entries) {
-      counts[e.topic] = (counts[e.topic] || 0) + 1;
+      for (const t of e.topics) {
+        counts[t] = (counts[t] || 0) + 1;
+      }
     }
     return counts;
   }, [entries]);
 
   const healthcareCount = useMemo(
-    () => entries.filter((e) => isHealthcareTopic(e.topic)).length,
+    () => entries.filter((e) => e.topics.some(isHealthcareTopic)).length,
     [entries]
   );
 
   const filteredEntries = useMemo(() => {
     const list = entries.filter((e) => {
-      if (filterTopic === 'HEALTHCARE' && !isHealthcareTopic(e.topic)) return false;
-      if (filterTopic !== 'ALL' && filterTopic !== 'HEALTHCARE' && e.topic !== filterTopic) return false;
+      if (filterTopic === 'HEALTHCARE' && !e.topics.some(isHealthcareTopic)) return false;
+      if (filterTopic !== 'ALL' && filterTopic !== 'HEALTHCARE' && !e.topics.includes(filterTopic)) return false;
       if (statusFilter === 'weak' && !(e.againCount > 0 || e.hardCount > 0 || e.status === 'learning')) {
         return false;
       }
@@ -336,23 +362,26 @@ export function JournalPage({ settings }: JournalPageProps) {
     }
     if (sortMode === 'by-topic') {
       return [...list].sort((a, b) => {
-        const ia = TOEIC_TOPICS.indexOf(a.topic);
-        const ib = TOEIC_TOPICS.indexOf(b.topic);
-        if (ia !== ib) return ia - ib;
+        const ia = orderedTopicIds.indexOf(a.topic);
+        const ib = orderedTopicIds.indexOf(b.topic);
+        const sa = ia === -1 ? 999 : ia;
+        const sb = ib === -1 ? 999 : ib;
+        if (sa !== sb) return sa - sb;
         return b.lastTimestamp - a.lastTimestamp;
       });
     }
     return [...list].sort((a, b) => b.lastTimestamp - a.lastTimestamp);
-  }, [entries, filterTopic, statusFilter, sortMode]);
+  }, [entries, filterTopic, statusFilter, sortMode, orderedTopicIds]);
 
   const groupedByTopic = useMemo(() => {
-    const groups: Array<{ topic: ToeicTopic; items: JournalWordEntry[] }> = [];
-    for (const t of TOEIC_TOPICS) {
+    // Each unique word appears ONCE under its primary tag (e.topic)
+    const groups: Array<{ topic: TopicTag; items: JournalWordEntry[] }> = [];
+    for (const t of orderedTopicIds) {
       const items = filteredEntries.filter((e) => e.topic === t);
       if (items.length > 0) groups.push({ topic: t, items });
     }
     return groups;
-  }, [filteredEntries]);
+  }, [filteredEntries, orderedTopicIds]);
 
   const activeTargetList = useMemo(() => {
     if (selectedIds.size === 0) return filteredEntries;
@@ -365,10 +394,12 @@ export function JournalPage({ settings }: JournalPageProps) {
       formatWordsForCopy(
         activeTargetList,
         copyFormat,
-        sortMode === 'by-topic' || filterTopic === 'ALL',
-        periodRange.label
+        sortMode === 'by-topic' || filterTopic === 'ALL' || filterTopic === 'HEALTHCARE',
+        periodRange.label,
+        orderedTopicIds,
+        customMap
       ),
-    [activeTargetList, copyFormat, sortMode, filterTopic, periodRange.label]
+    [activeTargetList, copyFormat, sortMode, filterTopic, periodRange.label, orderedTopicIds, customMap]
   );
 
   const toggleSelect = (wordId: string) => {
@@ -766,23 +797,26 @@ export function JournalPage({ settings }: JournalPageProps) {
               Bộ Nhân viên Y tế ({healthcareCount})
             </button>
           )}
-          {TOEIC_TOPICS.filter((t) => (topicCounts[t] || 0) > 0).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => {
-                setFilterTopic(t);
-                setSelectedIds(new Set());
-              }}
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                filterTopic === t
-                  ? 'border-[#0F4C81] bg-[#0F4C81] text-white dark:border-sky-500 dark:bg-sky-600'
-                  : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-[#131C2E] dark:text-slate-300'
-              }`}
-            >
-              {t} ({topicCounts[t]})
-            </button>
-          ))}
+          {orderedTopicIds.filter((t) => (topicCounts[t] || 0) > 0).map((t) => {
+            const meta = resolveTopicDisplay(t, customMap);
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => {
+                  setFilterTopic(t);
+                  setSelectedIds(new Set());
+                }}
+                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  filterTopic === t
+                    ? 'border-[#0F4C81] bg-[#0F4C81] text-white dark:border-sky-500 dark:bg-sky-600'
+                    : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-[#131C2E] dark:text-slate-300'
+                }`}
+              >
+                {meta.shortLabel} ({topicCounts[t]})
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -800,30 +834,37 @@ export function JournalPage({ settings }: JournalPageProps) {
       ) : sortMode === 'by-topic' ? (
         <div className="space-y-4">
           {groupedByTopic.map(({ topic, items }) => {
-            const meta = TOPIC_META[topic];
+            const meta = resolveTopicDisplay(topic, customMap);
             return (
               <section
                 key={topic}
                 className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.accentBg} ${meta.accentText}`}>
-                      {topic}
+                      {meta.shortLabel}
                     </span>
                     <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      {meta.labelVi} · {items.length} từ
+                      {!meta.isCustom ? `${meta.labelVi} · ` : ''}{items.length} từ
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() =>
                       void copyTextSafely(
-                        formatWordsForCopy(items, copyFormat, false, `${topic} · ${periodRange.label}`),
-                        `Đã copy ${items.length} từ chủ đề ${topic}!`
+                        formatWordsForCopy(
+                          items,
+                          copyFormat,
+                          false,
+                          `${meta.labelVi} · ${periodRange.label}`,
+                          orderedTopicIds,
+                          customMap
+                        ),
+                        `Đã copy ${items.length} từ chủ đề ${meta.shortLabel}!`
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <Copy className="h-3 w-3" />
                     Copy nhóm
@@ -834,6 +875,7 @@ export function JournalPage({ settings }: JournalPageProps) {
                   {items.map((item) => {
                     const rb = RATING_LABEL[item.lastRating];
                     const checked = selectedIds.has(item.wordId);
+                    const secondaryTags = item.topics.slice(1);
                     return (
                       <div
                         key={item.wordId}
@@ -855,6 +897,22 @@ export function JournalPage({ settings }: JournalPageProps) {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-sm font-bold text-slate-900 dark:text-white">{item.word}</span>
                             {item.pos && <span className="font-mono text-[11px] text-slate-400">{item.pos}</span>}
+                            {secondaryTags.slice(0, 2).map((secId) => {
+                              const secMeta = resolveTopicDisplay(secId, customMap);
+                              return (
+                                <span
+                                  key={secId}
+                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${secMeta.accentBg} ${secMeta.accentText}`}
+                                >
+                                  {secMeta.shortLabel}
+                                </span>
+                              );
+                            })}
+                            {secondaryTags.length > 2 && (
+                              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                +{secondaryTags.length - 2}
+                              </span>
+                            )}
                             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rb.cls}`}>
                               {rb.text}
                             </span>
@@ -889,9 +947,10 @@ export function JournalPage({ settings }: JournalPageProps) {
         <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {filteredEntries.map((item) => {
-              const meta = TOPIC_META[item.topic];
+              const meta = resolveTopicDisplay(item.topic, customMap);
               const rb = RATING_LABEL[item.lastRating];
               const checked = selectedIds.has(item.wordId);
+              const secondaryTags = item.topics.slice(1);
               return (
                 <div
                   key={item.wordId}
@@ -914,8 +973,24 @@ export function JournalPage({ settings }: JournalPageProps) {
                       <span className="text-sm font-bold text-slate-900 dark:text-white">{item.word}</span>
                       {item.pos && <span className="font-mono text-[11px] text-slate-400">{item.pos}</span>}
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${meta.accentBg} ${meta.accentText}`}>
-                        {item.topic}
+                        {meta.shortLabel}
                       </span>
+                      {secondaryTags.slice(0, 2).map((secId) => {
+                        const secMeta = resolveTopicDisplay(secId, customMap);
+                        return (
+                          <span
+                            key={secId}
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${secMeta.accentBg} ${secMeta.accentText}`}
+                          >
+                            {secMeta.shortLabel}
+                          </span>
+                        );
+                      })}
+                      {secondaryTags.length > 2 && (
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                          +{secondaryTags.length - 2}
+                        </span>
+                      )}
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${rb.cls}`}>
                         {rb.text}
                       </span>

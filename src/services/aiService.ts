@@ -7,6 +7,7 @@ import {
   type ToeicTopic,
   type VocabCard,
 } from '../types/vocab';
+import { getCardTopics, normalizeCardTopics } from '../utils/topicTags';
 
 const BATCH_CHUNK_SIZE = 4;
 const BATCH_DELAY_MS = 1200;
@@ -90,7 +91,12 @@ function normalizeEnrichment(obj: Record<string, unknown>, fallbackCard: Pick<Vo
     ipa: formatIpa(obj.ipa, fallbackCard.ipa),
     pos: typeof obj.pos === 'string' && obj.pos.trim() ? obj.pos.trim() : fallbackCard.pos,
     viMeaning,
-    topic: coerceTopic(obj.topic, fallbackCard.topic),
+    topic: coerceTopic(
+      obj.topic,
+      TOEIC_TOPICS.includes(fallbackCard.topic as ToeicTopic)
+        ? (fallbackCard.topic as ToeicTopic)
+        : 'General'
+    ),
     exampleEn,
     exampleVi,
     mnemonic: typeof obj.mnemonic === 'string' ? obj.mnemonic.trim() : '',
@@ -292,13 +298,15 @@ export async function enrichAndSaveCard(
   signal?: AbortSignal
 ): Promise<VocabCard> {
   const result = await enrichSingleWord(card, settings, signal);
+  const nextTopics = normalizeCardTopics([...getCardTopics(card), result.topic]);
   const updated: VocabCard = {
     ...card,
     ipa: result.ipa || card.ipa,
     ipaUk: card.ipaUk || result.ipa,
     pos: result.pos || card.pos,
     viMeaning: result.viMeaning,
-    topic: result.topic,
+    topic: nextTopics[0],
+    topics: nextTopics,
     exampleEn: result.exampleEn,
     exampleVi: result.exampleVi,
     mnemonic: result.mnemonic,
@@ -419,13 +427,15 @@ export async function runBatchEnrichment(
     for (const card of chunk) {
       const res = chunkResults[card.id];
       if (res) {
+        const nextTopics = normalizeCardTopics([...getCardTopics(card), res.topic]);
         const updated: VocabCard = {
           ...card,
           ipa: res.ipa || card.ipa,
           ipaUk: card.ipaUk || res.ipa,
           pos: res.pos || card.pos,
           viMeaning: res.viMeaning,
-          topic: res.topic,
+          topic: nextTopics[0],
+          topics: nextTopics,
           exampleEn: res.exampleEn,
           exampleVi: res.exampleVi,
           mnemonic: res.mnemonic,

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Flame, Heart, Music, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
 import {
-  isHealthcareTopic,
-  TOPIC_META,
   type AppSettings,
+  type CustomTopicTag,
   type GameConfig,
   type GameResultSummary,
   type VocabCard,
 } from '../../types/vocab';
+import { cardIsHealthcare, resolveTopicDisplay } from '../../utils/topicTags';
 import { pickDistractors, shuffleArray } from '../../services/gameEngine';
 import { playWordAudio } from '../../services/audioService';
 import {
@@ -72,7 +74,7 @@ const STARS = Array.from({ length: 28 }, (_, i) => ({
 function makeEncounter(target: VocabCard, idx: number, distractorPool: VocabCard[]): Encounter {
   const distractors = pickDistractors(target, distractorPool, 3);
   const options = shuffleArray([target, ...distractors]);
-  const isMedic = isHealthcareTopic(target.topic);
+  const isMedic = cardIsHealthcare(target);
   const isBoss = (idx + 1) % 5 === 0;
 
   if (isBoss) {
@@ -112,6 +114,11 @@ export function PixelRpgGame({
   onComplete,
   onExit,
 }: PixelRpgGameProps) {
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
   const encounters = useMemo(
     () => deck.map((card, i) => makeEncounter(card, i, distractorPool)),
     [deck, distractorPool]
@@ -530,7 +537,7 @@ export function PixelRpgGame({
 
   if (!current) return null;
 
-  const meta = TOPIC_META[current.target.topic] || TOPIC_META.General;
+  const meta = resolveTopicDisplay(current.target.topic, customMap);
   const timePct = (timeLeft / TURN_SECONDS) * 100;
 
   return (
@@ -617,7 +624,7 @@ export function PixelRpgGame({
         <section className="shrink-0 rounded-2xl border-2 border-slate-200 bg-white/95 px-4 py-2.5 text-center shadow-xs backdrop-blur-xs sm:py-3.5 dark:border-slate-700 dark:bg-[#131C2E]/95">
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.accentBg} ${meta.accentText}`}>
-              {current.target.topic}
+              {meta.shortLabel}
             </span>
             {current.target.pos && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

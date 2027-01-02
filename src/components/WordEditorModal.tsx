@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Loader2, Sparkles, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Loader2, Sparkles, Star, Upload, X } from 'lucide-react';
 import {
   GENERAL_TOEIC_TOPICS,
   HEALTHCARE_TOPICS,
-  TOPIC_META,
   type AppSettings,
-  type ToeicTopic,
+  type CustomTopicTag,
+  type TopicTag,
   type VocabCard,
 } from '../types/vocab';
+import { getCardTopics, normalizeCardTopics, resolveTopicDisplay } from '../utils/topicTags';
 import { hasActiveAiKey } from '../services/settingsStore';
 import { enrichSingleWord } from '../services/aiService';
 import { db } from '../db/database';
@@ -34,7 +36,7 @@ export function WordEditorModal({
   const [word, setWord] = useState('');
   const [ipa, setIpa] = useState('');
   const [pos, setPos] = useState('');
-  const [topic, setTopic] = useState<ToeicTopic>('Office');
+  const [selectedTopics, setSelectedTopics] = useState<TopicTag[]>(['Office']);
   const [viMeaning, setViMeaning] = useState('');
   const [exampleEn, setExampleEn] = useState('');
   const [exampleVi, setExampleVi] = useState('');
@@ -48,6 +50,12 @@ export function WordEditorModal({
   const [importText, setImportText] = useState('');
   const [previewWords, setPreviewWords] = useState<ParsedCustomWord[]>([]);
 
+  const customTopics = useLiveQuery(() => db.customTopics.orderBy('createdAt').toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
+
   useEffect(() => {
     if (!open) return;
     setMode(editingCard ? 'manual' : initialMode);
@@ -59,7 +67,7 @@ export function WordEditorModal({
       setWord(editingCard.word);
       setIpa(editingCard.ipa);
       setPos(editingCard.pos);
-      setTopic(editingCard.topic);
+      setSelectedTopics(getCardTopics(editingCard));
       setViMeaning(editingCard.viMeaning);
       setExampleEn(editingCard.exampleEn);
       setExampleVi(editingCard.exampleVi);
@@ -69,7 +77,7 @@ export function WordEditorModal({
       setWord('');
       setIpa('');
       setPos('');
-      setTopic('Office');
+      setSelectedTopics(['Office']);
       setViMeaning('');
       setExampleEn('');
       setExampleVi('');
@@ -82,6 +90,16 @@ export function WordEditorModal({
 
   const hasKey = hasActiveAiKey(settings);
 
+  const toggleTopic = (tagId: TopicTag) => {
+    setSelectedTopics((prev) =>
+      prev.includes(tagId) ? prev.filter((t) => t !== tagId) : [...prev, tagId]
+    );
+  };
+
+  const promoteTopic = (tagId: TopicTag) => {
+    setSelectedTopics((prev) => [tagId, ...prev.filter((t) => t !== tagId)]);
+  };
+
   const handleAiAutoFill = async () => {
     const clean = word.trim().toLowerCase();
     if (!clean) {
@@ -91,13 +109,14 @@ export function WordEditorModal({
     setError('');
     setAiLoading(true);
     try {
+      const normalized = normalizeCardTopics(selectedTopics);
       const res = await enrichSingleWord(
-        { word: clean, ipa, pos, topic, enDefinition: editingCard?.enDefinition || '' },
+        { word: clean, ipa, pos, topic: normalized[0], enDefinition: editingCard?.enDefinition || '' },
         settings
       );
       setIpa(res.ipa);
       setPos(res.pos);
-      setTopic(res.topic);
+      setSelectedTopics((prev) => normalizeCardTopics([...prev, res.topic]));
       setViMeaning(res.viMeaning);
       setExampleEn(res.exampleEn);
       setExampleVi(res.exampleVi);
@@ -123,7 +142,7 @@ export function WordEditorModal({
     try {
       let finalIpa = ipa.trim();
       let finalPos = pos.trim();
-      let finalTopic = topic;
+      let finalTopics = normalizeCardTopics(selectedTopics);
       let finalVi = viMeaning.trim();
       let finalExEn = exampleEn.trim();
       let finalExVi = exampleVi.trim();
@@ -134,12 +153,12 @@ export function WordEditorModal({
       if (!finalVi && !finalExEn && hasKey && navigator.onLine) {
         try {
           const ai = await enrichSingleWord(
-            { word: cleanWord, ipa: finalIpa, pos: finalPos, topic: finalTopic, enDefinition: '' },
+            { word: cleanWord, ipa: finalIpa, pos: finalPos, topic: finalTopics[0], enDefinition: '' },
             settings
           );
           finalIpa = finalIpa || ai.ipa;
           finalPos = finalPos || ai.pos;
-          finalTopic = ai.topic;
+          finalTopics = normalizeCardTopics([...finalTopics, ai.topic]);
           finalVi = ai.viMeaning;
           finalExEn = ai.exampleEn;
           finalExVi = ai.exampleVi;
@@ -159,7 +178,8 @@ export function WordEditorModal({
           ipa: finalIpa,
           ipaUk: editingCard.ipaUk || finalIpa,
           pos: finalPos,
-          topic: finalTopic,
+          topic: finalTopics[0],
+          topics: finalTopics,
           viMeaning: finalVi,
           exampleEn: finalExEn,
           exampleVi: finalExVi,
@@ -174,6 +194,7 @@ export function WordEditorModal({
         const existing = await db.words.where('word').equals(cleanWord).first();
         const totalCount = await db.words.count();
         const id = existing?.id || cleanWord.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `w-${Date.now()}`;
+        const cardTopics = existing ? normalizeCardTopics([...finalTopics, ...getCardTopics(existing)]) : finalTopics;
         const card: VocabCard = {
           ...(existing || {
             status: 'new' as const,
@@ -191,7 +212,8 @@ export function WordEditorModal({
           ipa: finalIpa,
           ipaUk: existing?.ipaUk || finalIpa,
           pos: finalPos,
-          topic: finalTopic,
+          topic: cardTopics[0],
+          topics: cardTopics,
           viMeaning: finalVi,
           exampleEn: finalExEn,
           exampleVi: finalExVi,
@@ -332,7 +354,7 @@ export function WordEditorModal({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">IPA</label>
                   <input
@@ -353,30 +375,69 @@ export function WordEditorModal({
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#0F4C81] dark:border-slate-700 dark:bg-slate-900"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Chủ đề</label>
-                  <select
-                    value={topic}
-                    onChange={(e) => setTopic(e.target.value as ToeicTopic)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none focus:border-[#0F4C81] dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    {HEALTHCARE_TOPICS.length > 0 && (
-                      <optgroup label="Bộ Nhân viên Y tế">
-                        {HEALTHCARE_TOPICS.map((t) => (
-                          <option key={t} value={t}>
-                            {TOPIC_META[t].labelVi}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <optgroup label="Bộ TOEIC 3000">
-                      {GENERAL_TOEIC_TOPICS.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Tag chủ đề (nhấn <Star className="inline h-3 w-3 text-amber-500" /> để đặt tag chính)
+                  </label>
+                  {selectedTopics.length === 0 && (
+                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                      Tự giữ General
+                    </span>
+                  )}
+                </div>
+                <div className="subtle-scroll max-h-36 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-700 dark:bg-slate-900/50">
+                  {[
+                    { label: 'Nhân viên Y tế', ids: [...HEALTHCARE_TOPICS] as TopicTag[] },
+                    { label: 'Tag tự tạo', ids: customTopics.map((c) => c.id) },
+                    { label: 'TOEIC 3000', ids: [...GENERAL_TOEIC_TOPICS] as TopicTag[] },
+                  ].map((group) =>
+                    group.ids.length === 0 ? null : (
+                      <div key={group.label} className="space-y-1">
+                        <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">{group.label}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {group.ids.map((id) => {
+                            const meta = resolveTopicDisplay(id, customMap);
+                            const active = selectedTopics.includes(id);
+                            const isPrimary = active && selectedTopics[0] === id;
+                            return (
+                              <div
+                                key={id}
+                                className={`inline-flex items-center overflow-hidden rounded-full border text-[11px] font-semibold transition ${
+                                  active
+                                    ? `${meta.accentBg} ${meta.accentText} border-current/40`
+                                    : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => toggleTopic(id)}
+                                  className="px-2.5 py-1"
+                                >
+                                  {meta.shortLabel}
+                                </button>
+                                {active && (
+                                  <button
+                                    type="button"
+                                    onClick={() => promoteTopic(id)}
+                                    title={isPrimary ? 'Tag chính' : 'Đặt làm tag chính'}
+                                    aria-label={isPrimary ? 'Tag chính' : 'Đặt làm tag chính'}
+                                    className={`border-l border-current/20 px-1.5 py-1 ${
+                                      isPrimary ? 'text-amber-500' : 'text-current/50 hover:text-amber-500'
+                                    }`}
+                                  >
+                                    <Star className={`h-2.5 w-2.5 ${isPrimary ? 'fill-amber-500' : ''}`} />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
 

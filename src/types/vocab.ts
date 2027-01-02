@@ -21,9 +21,28 @@ export const TOEIC_TOPICS = [...HEALTHCARE_TOPICS, ...GENERAL_TOEIC_TOPICS] as c
 
 export type HealthcareTopic = (typeof HEALTHCARE_TOPICS)[number];
 export type ToeicTopic = (typeof TOEIC_TOPICS)[number];
-export type StudyTopicFilter = ToeicTopic | 'ALL' | 'HEALTHCARE';
+export type TopicTag = string;
+export type TagColorKey =
+  | 'sky'
+  | 'teal'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'indigo'
+  | 'orange'
+  | 'slate';
 
-export function isHealthcareTopic(topic: ToeicTopic): topic is HealthcareTopic {
+export interface CustomTopicTag {
+  id: string;
+  name: string;
+  color: TagColorKey;
+  description?: string;
+  createdAt: number;
+}
+
+export type StudyTopicFilter = TopicTag | 'ALL' | 'HEALTHCARE';
+
+export function isHealthcareTopic(topic: string): topic is HealthcareTopic {
   return (HEALTHCARE_TOPICS as readonly string[]).includes(topic);
 }
 
@@ -206,7 +225,8 @@ export interface SeedWord {
   ipa?: string;
   ipaUk?: string;
   pos?: string;
-  topic: ToeicTopic;
+  topic: TopicTag;
+  topics?: TopicTag[];
   viMeaning?: string;
   enDefinition?: string;
   exampleEn?: string;
@@ -234,7 +254,8 @@ export interface VocabCard {
   ipa: string;
   ipaUk: string;
   pos: string;
-  topic: ToeicTopic;
+  topic: TopicTag;
+  topics: TopicTag[];
   viMeaning: string;
   enDefinition: string;
   exampleEn: string;
@@ -274,7 +295,7 @@ export interface ReviewEvent {
   id?: number;
   wordId: string;
   word: string;
-  topic: ToeicTopic;
+  topic: TopicTag;
   rating: SrsRating;
   wasNew: 0 | 1;
   date: string; // YYYY-MM-DD local
@@ -329,10 +350,11 @@ export interface AiEnrichmentResult {
 }
 
 export interface BackupPayload {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   app: 'toeic-3000-pwa';
   exportedAt: string;
   words: VocabCard[];
+  customTopics?: CustomTopicTag[];
   dailyLogs: DailyLog[];
   reviewEvents?: ReviewEvent[];
   customAppAvatar?: string;
@@ -378,7 +400,7 @@ export type QuizDirection = 'en-to-vi' | 'vi-to-en' | 'mixed';
 
 export interface GameConfig {
   poolMode: GamePoolMode;
-  topic: ToeicTopic;
+  topic: TopicTag;
   questionCount: 10 | 15 | 20;
   quizDirection: QuizDirection;
   timedQuiz: boolean;

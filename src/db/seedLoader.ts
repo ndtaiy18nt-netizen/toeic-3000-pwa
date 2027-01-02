@@ -1,9 +1,10 @@
 import { db } from './database';
-import type { SeedDataset, SeedWord, ToeicTopic, VocabCard } from '../types/vocab';
-import { TOEIC_TOPICS } from '../types/vocab';
+import type { SeedDataset, SeedWord, TopicTag, VocabCard } from '../types/vocab';
+import { getAutoCrossTagsForWord } from '../services/tagService';
+import { getCardTopics, normalizeCardTopics } from '../utils/topicTags';
 
 const CHUNK_SIZE = 250;
-export const REQUIRED_SEED_VERSION = 3;
+export const REQUIRED_SEED_VERSION = 4;
 
 export const FALLBACK_MINI_SEED: SeedWord[] = [
   {
@@ -57,7 +58,11 @@ export const FALLBACK_MINI_SEED: SeedWord[] = [
 ];
 
 export function normalizeSeedToCard(raw: SeedWord, fallbackRank: number): VocabCard {
-  const topic: ToeicTopic = TOEIC_TOPICS.includes(raw.topic) ? raw.topic : 'General';
+  const primaryTopic: TopicTag = (raw.topic || 'General').trim() || 'General';
+  const topics =
+    Array.isArray(raw.topics) && raw.topics.length > 0
+      ? normalizeCardTopics(raw.topics, primaryTopic)
+      : getAutoCrossTagsForWord(raw.word, primaryTopic);
   const viMeaning = (raw.viMeaning || '').trim();
   const exampleEn = (raw.exampleEn || '').trim();
   const isEnriched: 0 | 1 = viMeaning && exampleEn ? 1 : 0;
@@ -69,7 +74,8 @@ export function normalizeSeedToCard(raw: SeedWord, fallbackRank: number): VocabC
     ipa: (raw.ipa || '').trim(),
     ipaUk: (raw.ipaUk || raw.ipa || '').trim(),
     pos: (raw.pos || '').trim(),
-    topic,
+    topic: topics[0],
+    topics,
     viMeaning,
     enDefinition: (raw.enDefinition || '').trim(),
     exampleEn,
@@ -203,8 +209,12 @@ export async function ensureDatabaseSeeded(
     const imageQuery = base.imageQuery || prev.imageQuery;
     const isEnriched: 0 | 1 = viMeaning && exampleEn ? 1 : 0;
 
+    const mergedTopics = normalizeCardTopics([...getCardTopics(prev), ...base.topics]);
+
     return {
       ...base,
+      topic: mergedTopics[0],
+      topics: mergedTopics,
       viMeaning,
       exampleEn,
       exampleVi,

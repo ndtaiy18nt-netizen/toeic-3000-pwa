@@ -9,8 +9,10 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import type { AppSettings, GameConfig, GameResultSummary, VocabCard } from '../../types/vocab';
-import { TOPIC_META } from '../../types/vocab';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import type { AppSettings, CustomTopicTag, GameConfig, GameResultSummary, VocabCard } from '../../types/vocab';
+import { resolveTopicDisplay } from '../../utils/topicTags';
 import { pickDistractors, shuffleArray } from '../../services/gameEngine';
 import { playWordAudio } from '../../services/audioService';
 
@@ -40,6 +42,11 @@ export function ListeningGame({
   onComplete,
   onExit,
 }: ListeningGameProps) {
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
   const questions = useMemo<ListeningQuestion[]>(() => {
     return deck.map((target) => {
       const distractors = pickDistractors(target, distractorPool, 3);
@@ -179,7 +186,7 @@ export function ListeningGame({
 
   if (!current) return null;
 
-  const meta = TOPIC_META[current.target.topic] || TOPIC_META.General;
+  const meta = resolveTopicDisplay(current.target.topic, customMap);
   const progressPct = ((index + (answered ? 1 : 0)) / questions.length) * 100;
   const fallbackLetterHint =
     current.target.word.length >= 2
@@ -267,7 +274,7 @@ export function ListeningGame({
         <section className="flex flex-col items-center rounded-3xl border border-slate-200/90 bg-white/95 p-5 text-center shadow-sm backdrop-blur-xs sm:p-6 dark:border-slate-800 dark:bg-[#131C2E]/95">
           <div className="flex w-full items-center justify-between text-xs font-semibold">
             <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${meta.accentBg} ${meta.accentText}`}>
-              {current.target.topic}
+              {meta.shortLabel}
             </span>
             <span className="text-slate-400">
               Câu {index + 1}/{questions.length}

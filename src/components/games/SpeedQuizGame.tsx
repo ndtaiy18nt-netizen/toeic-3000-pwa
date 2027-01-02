@@ -9,8 +9,10 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import type { AppSettings, GameConfig, GameResultSummary, VocabCard } from '../../types/vocab';
-import { TOPIC_META } from '../../types/vocab';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import type { AppSettings, CustomTopicTag, GameConfig, GameResultSummary, VocabCard } from '../../types/vocab';
+import { resolveTopicDisplay } from '../../utils/topicTags';
 import { pickDistractors, shuffleArray } from '../../services/gameEngine';
 import { playWordAudio } from '../../services/audioService';
 
@@ -41,6 +43,11 @@ export function SpeedQuizGame({
   onComplete,
   onExit,
 }: SpeedQuizGameProps) {
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
   const questions = useMemo<QuizQuestion[]>(() => {
     return deck.map((target, idx) => {
       const direction: 'en-to-vi' | 'vi-to-en' =
@@ -190,7 +197,7 @@ export function SpeedQuizGame({
 
   if (!current) return null;
 
-  const meta = TOPIC_META[current.target.topic] || TOPIC_META.General;
+  const meta = resolveTopicDisplay(current.target.topic, customMap);
   const progressPct = ((index + (answered ? 1 : 0)) / questions.length) * 100;
   const timePct = (timeLeft / QUESTION_SECONDS) * 100;
 
@@ -248,7 +255,7 @@ export function SpeedQuizGame({
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${meta.accentBg} ${meta.accentText}`}>
-                {current.target.topic}
+                {meta.shortLabel}
               </span>
               {current.target.pos && (
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

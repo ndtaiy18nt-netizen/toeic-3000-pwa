@@ -89,7 +89,7 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function getTopicSceneSvg(topic: ToeicTopic, accent: string, accent2: string): string {
+function getTopicSceneSvg(topic: string, accent: string, accent2: string): string {
   switch (topic) {
     case 'Medical: Doctor':
       return `
@@ -242,11 +242,12 @@ function getTopicSceneSvg(topic: ToeicTopic, accent: string, accent2: string): s
 }
 
 export function generateEditorialIllustrationDataUrl(card: VocabCard, variant = 0): string {
-  const palettes = TOPIC_PALETTES[card.topic] || TOPIC_PALETTES.General;
+  const palettes = TOPIC_PALETTES[card.topic as ToeicTopic] || TOPIC_PALETTES.General;
   const wordHash = card.word.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const p = palettes[(wordHash + variant) % palettes.length];
   const label = escapeXml((card.imageQuery || card.word).slice(0, 32));
-  const topicText = escapeXml(card.topic.toUpperCase());
+  const rawTopic = card.topic.startsWith('tag-') ? 'CUSTOM TOPIC' : card.topic.toUpperCase();
+  const topicText = escapeXml(rawTopic);
   const scene = getTopicSceneSvg(card.topic, p.accent, p.accent2);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280">

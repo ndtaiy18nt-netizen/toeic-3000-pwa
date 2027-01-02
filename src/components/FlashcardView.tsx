@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  Globe,
   ImageOff,
   Lightbulb,
   Loader2,
@@ -9,8 +9,10 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { TOPIC_META, type AppSettings, type ImageSource, type VocabCard } from '../types/vocab';
-import { TOPIC_ICON } from '../utils/topicIcons';
+import { db } from '../db/database';
+import { type AppSettings, type CustomTopicTag, type ImageSource, type VocabCard } from '../types/vocab';
+import { getTopicIcon } from '../utils/topicIcons';
+import { getCardTopics, resolveTopicDisplay } from '../utils/topicTags';
 import { getFallbackIllustration, resolveCardImage } from '../services/imageService';
 import { playWordAudio, speakText } from '../services/audioService';
 
@@ -89,8 +91,15 @@ export function FlashcardView({
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const swipedRef = useRef(false);
 
-  const topicMeta = TOPIC_META[card.topic] || TOPIC_META.General;
-  const TopicIcon = TOPIC_ICON[card.topic] || Globe;
+  const customTopics = useLiveQuery(() => db.customTopics.toArray(), []) || [];
+  const customMap = useMemo(
+    () => new Map<string, CustomTopicTag>(customTopics.map((c) => [c.id, c])),
+    [customTopics]
+  );
+  const cardTopics = useMemo(() => getCardTopics(card), [card.topic, card.topics]);
+  const primaryTopicId = cardTopics[0];
+  const topicMeta = resolveTopicDisplay(primaryTopicId, customMap);
+  const TopicIcon = getTopicIcon(primaryTopicId);
 
   const revokeObjUrl = () => {
     if (objectUrlRef.current) {
@@ -277,14 +286,32 @@ export function FlashcardView({
             className="flashcard-face flex cursor-pointer flex-col rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm transition hover:border-slate-300 sm:p-8 dark:border-slate-800 dark:bg-[#131C2E] dark:hover:border-slate-700"
           >
             {/* Top Meta */}
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${topicMeta.accentBg} ${topicMeta.accentText}`}
-              >
-                <TopicIcon className="h-3.5 w-3.5" />
-                {card.topic}
-              </span>
-              <span className="font-mono text-xs font-medium text-slate-400">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${topicMeta.accentBg} ${topicMeta.accentText}`}
+                >
+                  <TopicIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="max-w-[140px] truncate">{topicMeta.shortLabel}</span>
+                </span>
+                {cardTopics.slice(1, 3).map((tagId) => {
+                  const secMeta = resolveTopicDisplay(tagId, customMap);
+                  return (
+                    <span
+                      key={tagId}
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${secMeta.accentBg} ${secMeta.accentText}`}
+                    >
+                      {secMeta.shortLabel}
+                    </span>
+                  );
+                })}
+                {cardTopics.length > 3 && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                    +{cardTopics.length - 3}
+                  </span>
+                )}
+              </div>
+              <span className="shrink-0 font-mono text-xs font-medium text-slate-400">
                 #{card.rank}
               </span>
             </div>
@@ -415,7 +442,7 @@ export function FlashcardView({
                       )}
                     </div>
                     <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      {navigator.onLine ? card.topic : 'Ảnh chưa được lưu offline'}
+                      {navigator.onLine ? topicMeta.shortLabel : 'Ảnh chưa được lưu offline'}
                     </span>
                   </div>
                 )}
@@ -459,7 +486,7 @@ export function FlashcardView({
                     Nghĩa tiếng Việt
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${topicMeta.accentBg} ${topicMeta.accentText}`}>
-                    {card.topic}
+                    {topicMeta.shortLabel}
                   </span>
                 </div>
 

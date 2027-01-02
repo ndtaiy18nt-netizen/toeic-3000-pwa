@@ -232,14 +232,17 @@ export async function buildStudyQueue(
 ): Promise<StudyQueueResult> {
   const now = Date.now();
   const todayKey = getTodayDateKey(new Date(now));
-  const [todayLog, allWords] = await Promise.all([
+  const [todayLog, rawWords] = await Promise.all([
     db.dailyLogs.get(todayKey),
     topic === 'ALL'
       ? db.words.toArray()
       : topic === 'HEALTHCARE'
-        ? db.words.where('topic').anyOf([...HEALTHCARE_TOPICS]).toArray()
-        : db.words.where('topic').equals(topic).toArray(),
+        ? db.words.where('topics').anyOf([...HEALTHCARE_TOPICS]).distinct().toArray()
+        : db.words.where('topics').equals(topic).distinct().toArray(),
   ]);
+
+  // Defensive deduplication by unique word id so a multi-tagged card is never queued twice
+  const allWords = Array.from(new Map(rawWords.map((w) => [w.id, w])).values());
 
   const todayNewStudied = todayLog?.newStudied || 0;
   const todayReviewed = todayLog?.reviewed || 0;

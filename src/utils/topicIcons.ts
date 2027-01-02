@@ -9,6 +9,7 @@ import {
   Megaphone,
   Plane,
   Stethoscope,
+  Tag,
   Users,
   Utensils,
   Wallet,
@@ -31,3 +32,7 @@ export const TOPIC_ICON: Record<ToeicTopic, LucideIcon> = {
   'Dining, Health & Housing': Utensils,
   General: Globe,
 };
+
+export function getTopicIcon(tagId: string): LucideIcon {
+  return TOPIC_ICON[tagId as ToeicTopic] || Tag;
+}
