@@ -1,4 +1,5 @@
 import { db } from '../db/database';
+import { markDailyLogDirty, markReviewEventsDirty, markWordsDirty } from './syncTracker';
 import {
   HEALTHCARE_TOPICS,
   type AppSettings,
@@ -173,6 +174,7 @@ export async function applyReviewToDb(card: VocabCard, rating: SrsRating): Promi
     lapses: next.lapses,
     nextReviewDate: next.nextReviewDate,
     lastReviewedAt: now,
+    updatedAt: now,
   };
 
   const todayKey = getTodayDateKey(new Date(now));
@@ -211,6 +213,10 @@ export async function applyReviewToDb(card: VocabCard, rating: SrsRating): Promi
       timestamp: now,
     });
   });
+
+  markWordsDirty([card.id]);
+  markDailyLogDirty(todayKey);
+  markReviewEventsDirty();
 
   return updatedCard;
 }

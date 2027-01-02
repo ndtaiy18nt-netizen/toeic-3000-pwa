@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { BG_IMAGE_CHANGED_EVENT, loadCustomBgImage } from '../db/database';
 import type { AppSettings, BgPreset } from '../types/vocab';
+import { isApplyingRemoteSync, markProfileDirty } from './syncTracker';
 
 const STORAGE_KEY = 'toeic3000_settings_v1';
 const SETTINGS_EVENT = 'toeic3000:settings-changed';
@@ -86,6 +87,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openaiModel: 'gpt-4o-mini',
   pexelsApiKey: '',
   unsplashAccessKey: '',
+  syncApiKeys: false,
 };
 
 const VALID_PRESETS: BgPreset[] = [
@@ -127,6 +129,7 @@ export function loadSettings(): AppSettings {
       hasCustomAvatar: Boolean(parsed.hasCustomAvatar),
       avatarShape: parsed.avatarShape === 'circle' ? 'circle' : 'rounded',
       aiProvider: parsed.aiProvider === 'openai-compatible' ? 'openai-compatible' : 'gemini',
+      syncApiKeys: Boolean(parsed.syncApiKeys),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -146,12 +149,31 @@ export function saveSettings(next: AppSettings): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   applyThemeToDocument(next.theme);
   window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
+  if (!isApplyingRemoteSync()) {
+    markProfileDirty();
+  }
 }
 
 export function patchSettings(partial: Partial<AppSettings>): AppSettings {
   const updated = { ...loadSettings(), ...partial };
   saveSettings(updated);
   return updated;
+}
+
+export function resetSettingsToDefaults(preserveDeviceBg = false): AppSettings {
+  const current = loadSettings();
+  const next: AppSettings = preserveDeviceBg
+    ? {
+        ...DEFAULT_SETTINGS,
+        hasCustomBgImage: current.hasCustomBgImage,
+        bgPreset: current.bgPreset === 'custom-image' ? 'custom-image' : DEFAULT_SETTINGS.bgPreset,
+        bgOverlayOpacity: current.bgOverlayOpacity,
+      }
+    : { ...DEFAULT_SETTINGS };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  applyThemeToDocument(next.theme);
+  window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
+  return next;
 }
 
 export function hasActiveAiKey(settings: AppSettings): boolean {

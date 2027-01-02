@@ -55,6 +55,21 @@ npm run build
 npm run preview
 ```
 
+## Đồng bộ Cloud đa thiết bị với Supabase (Thiết lập trong 3 phút)
+
+Ứng dụng hỗ trợ đăng nhập **Email + Mật khẩu** và tự động đồng bộ tiến trình học, tag chủ đề tự tạo, nhật ký, kỷ lục Mini Game, theme & ảnh đại diện giữa PC và Android (Hybrid Offline-first: vẫn học mượt khi mất mạng, tự đồng bộ nền khi có mạng).
+
+1. **Tạo project Supabase miễn phí:** Đăng nhập [supabase.com](https://supabase.com) → **New Project** (chọn Region gần nhất như `Singapore`).
+2. **Tạo bảng & bảo mật RLS:** Vào **SQL Editor → New Query** → dán toàn bộ nội dung file [`supabase/schema.sql`](supabase/schema.sql) → bấm **Run**.
+3. **Cấu hình Redirect URL (để nhận link xác nhận & quên mật khẩu):**
+   - Vào **Authentication → URL Configuration**: đặt **Site URL** và thêm **Redirect URLs** là `https://ndtaiy18nt-netizen.github.io/toeic-3000-pwa/`.
+   - *Mẹo dùng Free Tier:* Nếu muốn đăng ký tài khoản dùng ngay không chờ email xác nhận (giới hạn SMTP mặc định), vào **Authentication → Sign In / Providers → Email** và tắt **Confirm email**.
+4. **Lấy Project URL & Publishable / Anon Key:** Vào **Project Settings → API** (copy `Project URL` và `Publishable key` hoặc `anon public` key — tuyệt đối **không** dùng `service_role` key).
+5. **Kết nối vào app:**
+   - Mở **Cài đặt → Tài khoản & Đồng bộ Cloud → Cấu hình máy chủ Supabase** và dán URL + Key (lưu trên từng máy), **hoặc** tạo file `.env.local` (theo `.env.example`) với `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` khi build/deploy lên GitHub Pages.
+
+- **Quyền riêng tư:** Ảnh nền tự tải lên giữ riêng từng thiết bị. API Key (Gemini / OpenAI / Pexels / Unsplash) mặc định chỉ lưu cục bộ (`localStorage`), chỉ đồng bộ lên Cloud khi bạn tự bật công tắc trong Cài đặt (tắt đi sẽ xóa bản lưu trên Cloud).
+
 ## Deploy & Cài đặt trên Android
 
 - Link GitHub Pages: `https://ndtaiy18nt-netizen.github.io/toeic-3000-pwa/`

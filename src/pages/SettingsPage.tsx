@@ -44,6 +44,7 @@ import {
   resetAllProgress,
 } from '../db/backupService';
 import { usePwaInstall } from '../hooks/usePwaInstall';
+import { CloudAccountSection } from '../components/CloudAccountSection';
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -301,14 +302,17 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-          Cài đặt & Sao lưu
+          Cài đặt &amp; Đồng bộ
         </h1>
         <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
-          Toàn bộ cấu hình, ảnh nền cá nhân và API Key chỉ lưu cục bộ trên thiết bị của bạn.
+          Hoạt động offline-first trên từng thiết bị; đăng nhập để đồng bộ tiến trình học &amp; cài đặt lên Cloud. Ảnh nền tự tải lên và API Key mặc định giữ cục bộ trên máy.
         </p>
       </div>
 
-      {/* 0. App Avatar / Logo Customization */}
+      {/* 0. Cloud Account & Sync (Supabase) */}
+      <CloudAccountSection settings={settings} onUpdateSettings={onUpdateSettings} />
+
+      {/* 1. App Avatar / Logo Customization */}
       <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
         <div className="flex items-center gap-2">
           <ImageIcon className="h-4.5 w-4.5 text-[#0F4C81] dark:text-sky-400" />

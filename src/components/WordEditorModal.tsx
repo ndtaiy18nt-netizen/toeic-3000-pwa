@@ -13,6 +13,7 @@ import { getCardTopics, normalizeCardTopics, resolveTopicDisplay } from '../util
 import { hasActiveAiKey } from '../services/settingsStore';
 import { enrichSingleWord } from '../services/aiService';
 import { db } from '../db/database';
+import { markWordsDirty } from '../services/syncTracker';
 import { importCustomWords, parseImportText, type ParsedCustomWord } from '../db/backupService';
 
 interface WordEditorModalProps {
@@ -171,6 +172,7 @@ export function WordEditorModal({
 
       const isEnriched: 0 | 1 = finalVi && finalExEn ? 1 : 0;
 
+      const now = Date.now();
       if (editingCard) {
         const updated: VocabCard = {
           ...editingCard,
@@ -186,14 +188,16 @@ export function WordEditorModal({
           mnemonic: finalMnemonic,
           imageQuery: finalImgQuery,
           isEnriched,
-          enrichedAt: isEnriched ? Date.now() : editingCard.enrichedAt,
+          enrichedAt: isEnriched ? now : editingCard.enrichedAt,
+          updatedAt: now,
         };
         await db.words.put(updated);
+        markWordsDirty([updated.id]);
         onSaved(`Đã cập nhật từ "${cleanWord}".`);
       } else {
         const existing = await db.words.where('word').equals(cleanWord).first();
         const totalCount = await db.words.count();
-        const id = existing?.id || cleanWord.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `w-${Date.now()}`;
+        const id = existing?.id || cleanWord.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `w-${now}`;
         const cardTopics = existing ? normalizeCardTopics([...finalTopics, ...getCardTopics(existing)]) : finalTopics;
         const card: VocabCard = {
           ...(existing || {
@@ -220,9 +224,11 @@ export function WordEditorModal({
           mnemonic: finalMnemonic,
           imageQuery: finalImgQuery,
           isEnriched,
-          enrichedAt: isEnriched ? Date.now() : undefined,
+          enrichedAt: isEnriched ? now : undefined,
+          updatedAt: now,
         };
         await db.words.put(card);
+        markWordsDirty([card.id]);
         onSaved(existing ? `Đã cập nhật từ "${cleanWord}".` : `Đã thêm từ mới "${cleanWord}".`);
       }
       onClose();

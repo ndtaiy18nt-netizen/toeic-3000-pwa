@@ -8,6 +8,7 @@ import type {
   VocabCard,
 } from '../types/vocab';
 import { normalizeCardTopics } from '../utils/topicTags';
+import { markProfileDirty } from '../services/syncTracker';
 
 export const CUSTOM_BG_META_KEY = 'customBgImage';
 export const BG_IMAGE_CHANGED_EVENT = 'toeic3000:bg-image-changed';
@@ -78,6 +79,7 @@ export async function clearCustomBgImage(): Promise<void> {
 
 export async function saveCustomAppAvatar(dataUrl: string): Promise<void> {
   await db.meta.put({ key: CUSTOM_AVATAR_META_KEY, value: dataUrl });
+  markProfileDirty();
   window.dispatchEvent(new CustomEvent(APP_AVATAR_CHANGED_EVENT, { detail: dataUrl }));
 }
 
@@ -88,5 +90,6 @@ export async function loadCustomAppAvatar(): Promise<string> {
 
 export async function clearCustomAppAvatar(): Promise<void> {
   await db.meta.delete(CUSTOM_AVATAR_META_KEY);
+  markProfileDirty();
   window.dispatchEvent(new CustomEvent(APP_AVATAR_CHANGED_EVENT, { detail: '' }));
 }

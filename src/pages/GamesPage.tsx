@@ -41,6 +41,7 @@ import { cardIsHealthcare, getCardTopics } from '../utils/topicTags';
 import {
   buildGameDeck,
   formatDuration,
+  GAME_STATS_CHANGED_EVENT,
   isScrambleEligible,
   loadGameStats,
   markMistakesForReview,
@@ -193,6 +194,15 @@ export function GamesPage({
   useEffect(() => {
     return () => onPlayingChange(false);
   }, [onPlayingChange]);
+
+  useEffect(() => {
+    const onStatsChanged = (e: Event) => {
+      const detail = (e as CustomEvent<GameStatsStore>).detail;
+      setGameStats(detail || loadGameStats());
+    };
+    window.addEventListener(GAME_STATS_CHANGED_EVENT, onStatsChanged);
+    return () => window.removeEventListener(GAME_STATS_CHANGED_EVENT, onStatsChanged);
+  }, []);
 
   const poolStats = useMemo(() => {
     const words = allWords || [];

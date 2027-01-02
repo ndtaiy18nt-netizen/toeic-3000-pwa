@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ensureDatabaseSeeded } from './db/seedLoader';
 import { useSettings } from './services/settingsStore';
 import type { AppTab, GamePoolMode, StudyTopicFilter } from './types/vocab';
+import { AuthProvider } from './contexts/AuthContext';
+import { AuthModal } from './components/AuthModal';
+import { SyncMigrationModal } from './components/SyncMigrationModal';
 import { BootstrapScreen } from './components/BootstrapScreen';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
@@ -11,7 +14,7 @@ import { TopicsLibraryPage } from './pages/TopicsLibraryPage';
 import { JournalPage } from './pages/JournalPage';
 import { SettingsPage } from './pages/SettingsPage';
 
-export function App() {
+function AppContent() {
   const { settings, updateSettings } = useSettings();
 
   const [ready, setReady] = useState(false);
@@ -74,62 +77,73 @@ export function App() {
   }
 
   return (
-    <Layout
-      activeTab={activeTab}
-      settings={settings}
-      onSelectTab={(tab) => {
-        if (tab === 'games') setGameInitialPool(null);
-        setActiveTab(tab);
-      }}
-      hideChrome={activeTab === 'study' || (activeTab === 'games' && inActiveGame)}
-    >
-      {activeTab === 'dashboard' && (
-        <DashboardPage
-          settings={settings}
-          onStartStudy={handleStartStudy}
-          onGoGames={() => handleOpenGames(null)}
-          onGoHealthcareGames={() => handleOpenGames('healthcare')}
-          onGoTopics={() => setActiveTab('topics')}
-          onGoJournal={() => setActiveTab('journal')}
-          onGoSettings={() => setActiveTab('settings')}
-        />
-      )}
+    <>
+      <Layout
+        activeTab={activeTab}
+        settings={settings}
+        onSelectTab={(tab) => {
+          if (tab === 'games') setGameInitialPool(null);
+          setActiveTab(tab);
+        }}
+        hideChrome={activeTab === 'study' || (activeTab === 'games' && inActiveGame)}
+      >
+        {activeTab === 'dashboard' && (
+          <DashboardPage
+            settings={settings}
+            onStartStudy={handleStartStudy}
+            onGoGames={() => handleOpenGames(null)}
+            onGoHealthcareGames={() => handleOpenGames('healthcare')}
+            onGoTopics={() => setActiveTab('topics')}
+            onGoJournal={() => setActiveTab('journal')}
+            onGoSettings={() => setActiveTab('settings')}
+          />
+        )}
 
-      {activeTab === 'study' && (
-        <StudyPage
-          topic={studyTopic}
-          settings={settings}
-          onUpdateSettings={updateSettings}
-          onExit={() => setActiveTab('dashboard')}
-          onOpenSettings={() => setActiveTab('settings')}
-        />
-      )}
+        {activeTab === 'study' && (
+          <StudyPage
+            topic={studyTopic}
+            settings={settings}
+            onUpdateSettings={updateSettings}
+            onExit={() => setActiveTab('dashboard')}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
+        )}
 
-      {activeTab === 'games' && (
-        <GamesPage
-          settings={settings}
-          initialPoolMode={gameInitialPool}
-          onUpdateSettings={updateSettings}
-          onPlayingChange={setInActiveGame}
-          onGoStudy={() => handleStartStudy('ALL')}
-        />
-      )}
+        {activeTab === 'games' && (
+          <GamesPage
+            settings={settings}
+            initialPoolMode={gameInitialPool}
+            onUpdateSettings={updateSettings}
+            onPlayingChange={setInActiveGame}
+            onGoStudy={() => handleStartStudy('ALL')}
+          />
+        )}
 
-      {activeTab === 'topics' && (
-        <TopicsLibraryPage
-          settings={settings}
-          onStartStudy={handleStartStudy}
-          onOpenSettings={() => setActiveTab('settings')}
-        />
-      )}
+        {activeTab === 'topics' && (
+          <TopicsLibraryPage
+            settings={settings}
+            onStartStudy={handleStartStudy}
+            onOpenSettings={() => setActiveTab('settings')}
+          />
+        )}
 
-      {activeTab === 'journal' && <JournalPage settings={settings} />}
+        {activeTab === 'journal' && <JournalPage settings={settings} />}
 
-      {activeTab === 'settings' && (
-        <SettingsPage settings={settings} onUpdateSettings={updateSettings} />
-      )}
-    </Layout>
+        {activeTab === 'settings' && (
+          <SettingsPage settings={settings} onUpdateSettings={updateSettings} />
+        )}
+      </Layout>
+
+      <AuthModal onGoSettings={() => setActiveTab('settings')} />
+      <SyncMigrationModal />
+    </>
   );
 }
 
-export default App;
+export function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  );
+}

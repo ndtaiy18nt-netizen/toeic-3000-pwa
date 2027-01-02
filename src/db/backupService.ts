@@ -11,6 +11,13 @@ import {
   type VocabCard,
 } from '../types/vocab';
 import { getCardTopics, normalizeCardTopics } from '../utils/topicTags';
+import {
+  markDailyLogDirty,
+  markProfileDirty,
+  markReviewEventsDirty,
+  markTopicsDirty,
+  markWordsDirty,
+} from '../services/syncTracker';
 
 function getDateStamp(): string {
   const d = new Date();
@@ -500,6 +507,12 @@ export async function importBackup(
     patchSettings(payload.studyPreferences);
   }
 
+  if (cleanWords.length > 0) markWordsDirty(cleanWords.map((w) => w.id));
+  if (cleanCustomTopics.length > 0) markTopicsDirty(cleanCustomTopics.map((c) => c.id));
+  for (const l of cleanLogs) markDailyLogDirty(l.date);
+  if (cleanEvents.length > 0) markReviewEventsDirty();
+  if (payload.customAppAvatar || payload.studyPreferences) markProfileDirty();
+
   return { importedWords: cleanWords.length, importedLogs: cleanLogs.length };
 }
 
@@ -512,6 +525,7 @@ export async function importCustomWords(
 
   const currentCount = await db.words.count();
   let nextRank = currentCount + 1;
+  const now = Date.now();
 
   const existingAll = await db.words.toArray();
   const byWord = new Map(existingAll.map((w) => [w.word.toLowerCase(), w]));
@@ -548,13 +562,14 @@ export async function importCustomWords(
         mnemonic: r.mnemonic?.trim() || existing.mnemonic,
         imageQuery: r.imageQuery?.trim() || existing.imageQuery,
         isEnriched,
-        enrichedAt: isEnriched ? Date.now() : existing.enrichedAt,
+        enrichedAt: isEnriched ? now : existing.enrichedAt,
+        updatedAt: now,
       };
       toPut.push(merged);
       byWord.set(cleanWord, merged);
       updated++;
     } else {
-      const id = cleanWord.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `custom-${Date.now()}`;
+      const id = cleanWord.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `custom-${now}`;
       const viMeaning = (r.viMeaning || '').trim();
       const exampleEn = (r.exampleEn || '').trim();
       const isEnriched: 0 | 1 = viMeaning && exampleEn ? 1 : 0;
@@ -576,13 +591,14 @@ export async function importCustomWords(
         imageQuery: (r.imageQuery || '').trim(),
         source: 'custom',
         isEnriched,
-        enrichedAt: isEnriched ? Date.now() : undefined,
+        enrichedAt: isEnriched ? now : undefined,
         status: 'new',
         interval: 0,
         easeFactor: 2.5,
         repetitions: 0,
         lapses: 0,
         nextReviewDate: 0,
+        updatedAt: now,
       };
       toPut.push(card);
       byWord.set(cleanWord, card);
@@ -592,13 +608,20 @@ export async function importCustomWords(
 
   if (toPut.length > 0) {
     await db.words.bulkPut(toPut);
+    markWordsDirty(toPut.map((w) => w.id));
   }
   return { added, updated, skipped };
 }
 
 export async function resetAllProgress(): Promise<void> {
+  const now = Date.now();
+  const touchedIds: string[] = [];
   await db.transaction('rw', db.words, db.dailyLogs, db.reviewEvents, async () => {
     await db.words.toCollection().modify((card) => {
+      if (card.status !== 'new' || card.lastReviewedAt || card.lapses > 0 || card.repetitions > 0) {
+        touchedIds.push(card.id);
+        card.updatedAt = now;
+      }
       card.status = 'new';
       card.interval = 0;
       card.easeFactor = 2.5;
@@ -610,4 +633,6 @@ export async function resetAllProgress(): Promise<void> {
     await db.dailyLogs.clear();
     await db.reviewEvents.clear();
   });
+  if (touchedIds.length > 0) markWordsDirty(touchedIds);
+  markProfileDirty();
 }

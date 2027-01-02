@@ -9,6 +9,7 @@ import {
   type VocabCard,
 } from '../types/vocab';
 import { getCardTopics, normalizeCardTopics } from '../utils/topicTags';
+import { markTopicDeleted, markTopicsDirty, markWordsDirty } from './syncTracker';
 
 /**
  * Broad cross-tags (~65-70 practical clinical, lab, front-desk & foundational hospital words per role)
@@ -110,14 +111,17 @@ export async function createCustomTopic(
 ): Promise<CustomTopicTag> {
   const existing = await db.customTopics.toArray();
   const cleanName = assertValidTagName(name, existing);
+  const now = Date.now();
   const tag: CustomTopicTag = {
-    id: `tag-${slugifyTag(cleanName)}-${Date.now().toString(36)}`,
+    id: `tag-${slugifyTag(cleanName)}-${now.toString(36)}`,
     name: cleanName,
     color,
     description: description.trim() || undefined,
-    createdAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
   };
   await db.customTopics.put(tag);
+  markTopicsDirty([tag.id]);
   return tag;
 }
 
@@ -137,13 +141,17 @@ export async function updateCustomTopic(
     color: patch.color ?? current.color,
     description:
       patch.description !== undefined ? patch.description.trim() || undefined : current.description,
+    updatedAt: Date.now(),
   };
   await db.customTopics.put(updated);
+  markTopicsDirty([updated.id]);
   return updated;
 }
 
 export async function deleteCustomTopic(id: string): Promise<{ affectedWords: number }> {
   let affectedWords = 0;
+  const affectedIds: string[] = [];
+  const now = Date.now();
   await db.transaction('rw', db.words, db.customTopics, async () => {
     const cards = await db.words.where('topics').equals(id).distinct().toArray();
     const toPut: VocabCard[] = [];
@@ -154,7 +162,9 @@ export async function deleteCustomTopic(id: string): Promise<{ affectedWords: nu
         ...card,
         topics: nextTopics,
         topic: nextTopics[0],
+        updatedAt: now,
       });
+      affectedIds.push(card.id);
     }
     if (toPut.length > 0) {
       await db.words.bulkPut(toPut);
@@ -162,6 +172,10 @@ export async function deleteCustomTopic(id: string): Promise<{ affectedWords: nu
     }
     await db.customTopics.delete(id);
   });
+  markTopicDeleted(id);
+  if (affectedIds.length > 0) {
+    markWordsDirty(affectedIds);
+  }
   return { affectedWords };
 }
 
@@ -176,8 +190,10 @@ export async function setWordTopics(
     ...card,
     topics: normalized,
     topic: normalized[0],
+    updatedAt: Date.now(),
   };
   await db.words.put(updated);
+  markWordsDirty([wordId]);
   return updated;
 }
 
@@ -193,8 +209,10 @@ export async function promotePrimaryTopic(
     ...card,
     topics: nextTopics,
     topic: nextTopics[0],
+    updatedAt: Date.now(),
   };
   await db.words.put(updated);
+  markWordsDirty([wordId]);
   return updated;
 }
 
@@ -206,7 +224,9 @@ export async function bulkUpdateWordTopics(
   const uniqueIds = Array.from(new Set(wordIds));
   if (uniqueIds.length === 0) return 0;
   const removeSet = new Set(removeTags);
+  const now = Date.now();
   let updatedCount = 0;
+  const dirtyIds: string[] = [];
 
   await db.transaction('rw', db.words, async () => {
     const cards = await db.words.bulkGet(uniqueIds);
@@ -223,12 +243,17 @@ export async function bulkUpdateWordTopics(
         ...card,
         topics: nextTopics,
         topic: nextTopics[0],
+        updatedAt: now,
       });
+      dirtyIds.push(card.id);
     }
     if (toPut.length > 0) {
       await db.words.bulkPut(toPut);
       updatedCount = toPut.length;
     }
   });
+  if (dirtyIds.length > 0) {
+    markWordsDirty(dirtyIds);
+  }
   return updatedCount;
 }

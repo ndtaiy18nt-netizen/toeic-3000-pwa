@@ -10,8 +10,16 @@ import type {
 } from '../types/vocab';
 import { cardHasTopic, cardIsHealthcare, getCardTopics } from '../utils/topicTags';
 import { getTodayDateKey } from './srsEngine';
+import {
+  isApplyingRemoteSync,
+  markDailyLogDirty,
+  markProfileDirty,
+  markReviewEventsDirty,
+  markWordsDirty,
+} from './syncTracker';
 
 const GAME_STATS_KEY = 'toeic3000_game_stats_v1';
+export const GAME_STATS_CHANGED_EVENT = 'toeic3000:game-stats-changed';
 
 const GAME_TYPES: GameType[] = [
   'pixel-rpg',
@@ -333,9 +341,63 @@ export function saveGameResult(summary: GameResultSummary): {
     } catch {
       // ignore storage quota errors
     }
+    window.dispatchEvent(new CustomEvent(GAME_STATS_CHANGED_EVENT, { detail: stats }));
+  }
+  if (!isApplyingRemoteSync()) {
+    markProfileDirty();
   }
 
   return { stats, isNewRecord };
+}
+
+export function replaceGameStats(stats: GameStatsStore): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GAME_STATS_KEY, JSON.stringify(stats));
+  } catch {
+    // ignore storage quota errors
+  }
+  window.dispatchEvent(new CustomEvent(GAME_STATS_CHANGED_EVENT, { detail: stats }));
+}
+
+export function resetGameStats(): void {
+  replaceGameStats(createEmptyGameStats());
+}
+
+export function mergeGameStats(a: GameStatsStore, b: Partial<GameStatsStore> | null | undefined): GameStatsStore {
+  const out = createEmptyGameStats();
+  if (!b || typeof b !== 'object') return a;
+
+  out.totalGamesPlayed = Math.max(Number(a.totalGamesPlayed) || 0, Number(b.totalGamesPlayed) || 0);
+  out.totalCorrect = Math.max(Number(a.totalCorrect) || 0, Number(b.totalCorrect) || 0);
+  out.totalAttempted = Math.max(Number(a.totalAttempted) || 0, Number(b.totalAttempted) || 0);
+
+  for (const gt of GAME_TYPES) {
+    const ma = a.modes?.[gt] || emptyModeStats();
+    const mb = b.modes?.[gt];
+    if (!mb) {
+      out.modes[gt] = { ...ma };
+      continue;
+    }
+    const timeA = typeof ma.bestTimeSec === 'number' && Number.isFinite(ma.bestTimeSec) ? ma.bestTimeSec : undefined;
+    const timeB = typeof mb.bestTimeSec === 'number' && Number.isFinite(mb.bestTimeSec) ? mb.bestTimeSec : undefined;
+    const bestTimeSec =
+      timeA !== undefined && timeB !== undefined ? Math.min(timeA, timeB) : timeA ?? timeB;
+    const lastA = typeof ma.lastPlayedAt === 'number' ? ma.lastPlayedAt : undefined;
+    const lastB = typeof mb.lastPlayedAt === 'number' ? mb.lastPlayedAt : undefined;
+    const lastPlayedAt =
+      lastA !== undefined && lastB !== undefined ? Math.max(lastA, lastB) : lastA ?? lastB;
+
+    out.modes[gt] = {
+      bestScore: Math.max(Number(ma.bestScore) || 0, Number(mb.bestScore) || 0),
+      bestAccuracy: Math.max(Number(ma.bestAccuracy) || 0, Number(mb.bestAccuracy) || 0),
+      bestCombo: Math.max(Number(ma.bestCombo) || 0, Number(mb.bestCombo) || 0),
+      bestTimeSec,
+      playsCount: Math.max(Number(ma.playsCount) || 0, Number(mb.playsCount) || 0),
+      lastPlayedAt,
+    };
+  }
+  return out;
 }
 
 export async function markMistakesForReview(cards: VocabCard[]): Promise<number> {
@@ -349,6 +411,7 @@ export async function markMistakesForReview(cards: VocabCard[]): Promise<number>
   const now = Date.now();
   const todayKey = getTodayDateKey(new Date(now));
   let updatedCount = 0;
+  const updatedIds: string[] = [];
 
   await db.transaction('rw', db.words, db.dailyLogs, db.reviewEvents, async () => {
     const existingLog = await db.dailyLogs.get(todayKey);
@@ -377,6 +440,7 @@ export async function markMistakesForReview(cards: VocabCard[]): Promise<number>
         lapses: wasNew ? cur.lapses : cur.lapses + 1,
         nextReviewDate: now,
         lastReviewedAt: now,
+        updatedAt: now,
       });
 
       await db.reviewEvents.add({
@@ -393,12 +457,19 @@ export async function markMistakesForReview(cards: VocabCard[]): Promise<number>
       else log.reviewed += 1;
       log.againCount += 1;
       updatedCount += 1;
+      updatedIds.push(cur.id);
     }
 
     if (updatedCount > 0) {
       await db.dailyLogs.put(log);
     }
   });
+
+  if (updatedIds.length > 0) {
+    markWordsDirty(updatedIds);
+    markDailyLogDirty(todayKey);
+    markReviewEventsDirty();
+  }
 
   return updatedCount;
 }

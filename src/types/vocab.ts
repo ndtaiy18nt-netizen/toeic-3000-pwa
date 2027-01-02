@@ -38,6 +38,7 @@ export interface CustomTopicTag {
   color: TagColorKey;
   description?: string;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export type StudyTopicFilter = TopicTag | 'ALL' | 'HEALTHCARE';
@@ -279,6 +280,7 @@ export interface VocabCard {
   lapses: number;
   nextReviewDate: number; // timestamp ms
   lastReviewedAt?: number;
+  updatedAt?: number;
 }
 
 export interface DailyLog {
@@ -336,6 +338,24 @@ export interface AppSettings {
   openaiModel: string;
   pexelsApiKey: string;
   unsplashAccessKey: string;
+  syncApiKeys: boolean;
+}
+
+export type SyncStatus =
+  | 'unconfigured'
+  | 'guest'
+  | 'idle'
+  | 'syncing'
+  | 'synced'
+  | 'offline'
+  | 'error';
+
+export interface LocalDataSummary {
+  touchedWords: number;
+  customTopics: number;
+  dailyLogs: number;
+  reviewEvents: number;
+  gamesPlayed: number;
 }
 
 export interface AiEnrichmentResult {

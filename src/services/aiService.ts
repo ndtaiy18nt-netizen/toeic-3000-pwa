@@ -8,6 +8,7 @@ import {
   type VocabCard,
 } from '../types/vocab';
 import { getCardTopics, normalizeCardTopics } from '../utils/topicTags';
+import { markWordsDirty } from './syncTracker';
 
 const BATCH_CHUNK_SIZE = 4;
 const BATCH_DELAY_MS = 1200;
@@ -299,6 +300,7 @@ export async function enrichAndSaveCard(
 ): Promise<VocabCard> {
   const result = await enrichSingleWord(card, settings, signal);
   const nextTopics = normalizeCardTopics([...getCardTopics(card), result.topic]);
+  const now = Date.now();
   const updated: VocabCard = {
     ...card,
     ipa: result.ipa || card.ipa,
@@ -312,9 +314,11 @@ export async function enrichAndSaveCard(
     mnemonic: result.mnemonic,
     imageQuery: result.imageQuery,
     isEnriched: 1,
-    enrichedAt: Date.now(),
+    enrichedAt: now,
+    updatedAt: now,
   };
   await db.words.put(updated);
+  markWordsDirty([updated.id]);
   return updated;
 }
 
@@ -424,6 +428,7 @@ export async function runBatchEnrichment(
     }
 
     const toSave: VocabCard[] = [];
+    const batchNow = Date.now();
     for (const card of chunk) {
       const res = chunkResults[card.id];
       if (res) {
@@ -441,7 +446,8 @@ export async function runBatchEnrichment(
           mnemonic: res.mnemonic,
           imageQuery: res.imageQuery,
           isEnriched: 1,
-          enrichedAt: Date.now(),
+          enrichedAt: batchNow,
+          updatedAt: batchNow,
         };
         toSave.push(updated);
         succeeded += 1;
@@ -454,6 +460,7 @@ export async function runBatchEnrichment(
 
     if (toSave.length > 0) {
       await db.words.bulkPut(toSave);
+      markWordsDirty(toSave.map((w) => w.id));
     }
 
     callbacks.onProgress({

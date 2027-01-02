@@ -1,16 +1,23 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  AlertCircle,
   BookOpenCheck,
+  CloudCheck,
+  CloudOff,
   Download,
   Gamepad2,
   Home,
   Layers,
+  LogOut,
   NotebookText,
+  RefreshCw,
   Settings,
+  User,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import type { AppSettings, AppTab } from '../types/vocab';
+import { useAuth } from '../contexts/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { useBackgroundStyle } from '../services/settingsStore';
@@ -35,11 +42,40 @@ const DESKTOP_NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; 
 
 const MOBILE_BOTTOM_NAV_ITEMS = DESKTOP_NAV_ITEMS.filter((item) => item.id !== 'games');
 
+function formatSyncTime(ts: number | null): string {
+  if (!ts) return 'Chưa đồng bộ';
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export function Layout({ activeTab, settings, onSelectTab, children, hideChrome = false }: LayoutProps) {
   const isOnline = useOnlineStatus();
   const { canInstall, promptInstall } = usePwaInstall();
   const bgStyle = useBackgroundStyle(settings);
   const { avatarSrc } = useAppAvatar(settings);
+  const { user, syncStatus, lastSyncedAt, syncError, openAuthModal, syncNow, signOut } = useAuth();
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [menuOpen]);
+
+  const renderSyncIcon = () => {
+    if (syncStatus === 'syncing') return <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#0F4C81] dark:text-sky-300" />;
+    if (syncStatus === 'synced') return <CloudCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />;
+    if (syncStatus === 'offline') return <CloudOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />;
+    if (syncStatus === 'error') return <AlertCircle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />;
+    return <User className="h-3.5 w-3.5 text-[#0F4C81] dark:text-sky-300" />;
+  };
 
   return (
     <div
@@ -53,11 +89,11 @@ export function Layout({ activeTab, settings, onSelectTab, children, hideChrome 
       {/* Desktop & Mobile Top Header */}
       {!hideChrome && (
         <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/88 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#131C2E]/88">
-          <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:h-16 sm:px-6">
+          <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
             <button
               type="button"
               onClick={() => onSelectTab('dashboard')}
-              className="flex items-center gap-2.5 text-left"
+              className="flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
             >
               <img
                 id="app-header-avatar"
@@ -68,7 +104,7 @@ export function Layout({ activeTab, settings, onSelectTab, children, hideChrome 
                 }`}
               />
               <div>
-                <span className="block text-sm font-extrabold tracking-tight text-[#0F4C81] dark:text-sky-400">
+                <span className="block whitespace-nowrap text-sm font-extrabold tracking-tight text-[#0F4C81] dark:text-sky-400">
                   TOEIC 3000
                 </span>
                 <span className="hidden text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
@@ -101,13 +137,13 @@ export function Layout({ activeTab, settings, onSelectTab, children, hideChrome 
               })}
             </nav>
 
-            {/* Status, Mobile Game Pill & Install */}
-            <div className="flex items-center gap-2">
+            {/* Status, Mobile Game Pill, Account & Install */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 id="nav-mobile-games"
                 type="button"
                 onClick={() => onSelectTab('games')}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold transition md:hidden ${
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold transition md:hidden ${
                   activeTab === 'games'
                     ? 'bg-[#0F4C81] text-white dark:bg-sky-600'
                     : 'border border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200'
@@ -122,15 +158,113 @@ export function Layout({ activeTab, settings, onSelectTab, children, hideChrome 
                 <button
                   type="button"
                   onClick={() => void promptInstall()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0F4C81] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500"
+                  className="hidden items-center gap-1.5 rounded-full bg-[#0F4C81] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0c3f6b] sm:inline-flex dark:bg-sky-600 dark:hover:bg-sky-500"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Cài ứng dụng</span>
-                  <span className="sm:hidden">Cài</span>
+                  <span>Cài ứng dụng</span>
                 </button>
               )}
+
+              {/* Account / Cloud Sync Button */}
+              <div ref={menuRef} className="relative">
+                <button
+                  id="btn-header-account"
+                  type="button"
+                  onClick={() => {
+                    if (!user) openAuthModal('login');
+                    else setMenuOpen((o) => !o);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1 text-[11px] font-bold transition sm:px-2.5 sm:text-xs ${
+                    user
+                      ? syncStatus === 'error'
+                        ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300'
+                        : 'border-sky-200 bg-sky-50 text-[#0F4C81] dark:border-sky-900/60 dark:bg-sky-950/50 dark:text-sky-300'
+                      : 'border-slate-200 bg-white/95 text-slate-700 hover:border-[#0F4C81]/40 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200'
+                  }`}
+                  title={user ? `${user.displayName} (${user.email})` : 'Đăng nhập đồng bộ Cloud'}
+                >
+                  {user ? (
+                    <>
+                      {renderSyncIcon()}
+                      <span className="max-w-[68px] truncate sm:max-w-[96px]">{user.displayName}</span>
+                    </>
+                  ) : (
+                    <>
+                      <User className="h-3.5 w-3.5" />
+                      <span>Đăng nhập</span>
+                    </>
+                  )}
+                </button>
+
+                {user && menuOpen && (
+                  <div
+                    id="account-menu-popover"
+                    className="fixed right-3 top-14 z-50 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 dark:border-slate-700 dark:bg-[#131C2E]"
+                  >
+                    <div className="border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                      <p className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                        {user.displayName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {user.email}
+                      </p>
+                      <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {syncStatus === 'syncing'
+                          ? 'Đang đồng bộ...'
+                          : syncStatus === 'synced'
+                            ? `Đã đồng bộ lúc ${formatSyncTime(lastSyncedAt)}`
+                            : syncStatus === 'offline'
+                              ? 'Đang Offline — chờ mạng'
+                              : syncStatus === 'error'
+                                ? syncError || 'Lỗi đồng bộ'
+                                : 'Chờ đồng bộ'}
+                      </p>
+                    </div>
+                    <div className="mt-2 space-y-1">
+                      <button
+                        id="btn-header-sync-now"
+                        type="button"
+                        disabled={syncStatus === 'syncing'}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void syncNow('normal');
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                        Đồng bộ ngay
+                      </button>
+                      <button
+                        id="btn-header-manage-account"
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onSelectTab('settings');
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <Settings className="h-3.5 w-3.5" />
+                        Quản lý tài khoản
+                      </button>
+                      <button
+                        id="btn-header-signout"
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void signOut();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        Đăng xuất
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold ${
                   isOnline
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300'
                     : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300'
