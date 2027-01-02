@@ -11,7 +11,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['favicon.svg', 'icons/*.png', 'data/toeic-3000.json'],
+      includeAssets: ['favicon.svg', 'icons/*.png', 'data/*.json'],
       manifest: {
         name: 'TOEIC 3000 Flashcards — Học từ vựng SRS Offline',
         short_name: 'TOEIC 3000',

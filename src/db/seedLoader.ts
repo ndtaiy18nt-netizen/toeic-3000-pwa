@@ -3,7 +3,7 @@ import type { SeedDataset, SeedWord, ToeicTopic, VocabCard } from '../types/voca
 import { TOEIC_TOPICS } from '../types/vocab';
 
 const CHUNK_SIZE = 250;
-export const REQUIRED_SEED_VERSION = 2;
+export const REQUIRED_SEED_VERSION = 3;
 
 export const FALLBACK_MINI_SEED: SeedWord[] = [
   {
@@ -115,34 +115,66 @@ export async function ensureDatabaseSeeded(
   const isUpgrade = existingCount > 0;
   onProgress(
     0,
-    3200,
+    3652,
     isUpgrade
-      ? 'Đang nâng cấp lên bộ từ vựng v2 (từ file PDF bạn tải lên)...'
-      : 'Đang tải danh sách từ vựng TOEIC 3000 (v2)...'
+      ? 'Đang nâng cấp dữ liệu & thêm bộ chuyên ngành Y tế (v3)...'
+      : 'Đang tải bộ TOEIC 3000 & bộ chuyên ngành Y tế (v3)...'
   );
 
   let seedWords: SeedWord[] = [];
   let datasetVersion = REQUIRED_SEED_VERSION;
   let fromFallback = false;
+  let medicalLoaded = false;
 
   try {
-    const response = await fetch('./data/toeic-3000.json', { cache: 'no-cache' });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+    const [toeicRes, medicalRes] = await Promise.all([
+      fetch('./data/toeic-3000.json', { cache: 'no-cache' }),
+      fetch('./data/medical-staff.json', { cache: 'no-cache' }).catch(() => null),
+    ]);
+
+    if (!toeicRes.ok) {
+      throw new Error(`HTTP ${toeicRes.status}`);
     }
-    const dataset = (await response.json()) as SeedDataset;
-    if (!Array.isArray(dataset.words) || dataset.words.length === 0) {
-      throw new Error('Dataset rỗng hoặc sai định dạng');
+    const toeicDataset = (await toeicRes.json()) as SeedDataset;
+    if (!Array.isArray(toeicDataset.words) || toeicDataset.words.length === 0) {
+      throw new Error('Dataset TOEIC rỗng hoặc sai định dạng');
     }
-    seedWords = dataset.words;
-    datasetVersion = dataset.version || REQUIRED_SEED_VERSION;
+
+    let medicalWords: SeedWord[] = [];
+    if (medicalRes && medicalRes.ok) {
+      try {
+        const medDataset = (await medicalRes.json()) as SeedDataset;
+        if (Array.isArray(medDataset.words) && medDataset.words.length > 0) {
+          medicalWords = medDataset.words;
+          medicalLoaded = true;
+        }
+      } catch (medErr) {
+        console.warn('Không đọc được medical-staff.json:', medErr);
+      }
+    } else {
+      console.warn('Không tải được medical-staff.json (sẽ thử lại khi có mạng).');
+    }
+
+    // Defensive case-insensitive deduplication so Dexie unique &word never throws ConstraintError
+    const seenWords = new Set<string>();
+    const combined: SeedWord[] = [];
+    for (const item of [...toeicDataset.words, ...medicalWords]) {
+      const key = (item.word || '').trim().toLowerCase();
+      if (!key || seenWords.has(key)) continue;
+      seenWords.add(key);
+      combined.push(item);
+    }
+
+    seedWords = combined;
+    datasetVersion = medicalLoaded ? REQUIRED_SEED_VERSION : Math.max(2, toeicDataset.version || 2);
   } catch (err) {
-    console.warn('Không tải được toeic-3000.json v2:', err);
+    console.warn('Không tải được toeic-3000.json:', err);
     if (isUpgrade) {
       // Keep existing user database intact if offline during upgrade check
       return { total: existingCount, fromFallback: true, upgraded: false };
     }
     seedWords = FALLBACK_MINI_SEED;
+    datasetVersion = 2;
     fromFallback = true;
   }
 

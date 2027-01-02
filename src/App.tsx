@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ensureDatabaseSeeded } from './db/seedLoader';
 import { useSettings } from './services/settingsStore';
-import type { AppTab, ToeicTopic } from './types/vocab';
+import type { AppTab, GamePoolMode, StudyTopicFilter } from './types/vocab';
 import { BootstrapScreen } from './components/BootstrapScreen';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
@@ -16,13 +16,14 @@ export function App() {
 
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(0);
-  const [total, setTotal] = useState(3472);
+  const [total, setTotal] = useState(3652);
   const [message, setMessage] = useState('Đang khởi tạo cơ sở dữ liệu cục bộ...');
   const [bootError, setBootError] = useState('');
 
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
-  const [studyTopic, setStudyTopic] = useState<ToeicTopic | 'ALL'>('ALL');
+  const [studyTopic, setStudyTopic] = useState<StudyTopicFilter>('ALL');
   const [inActiveGame, setInActiveGame] = useState(false);
+  const [gameInitialPool, setGameInitialPool] = useState<GamePoolMode | null>(null);
 
   const runBootstrap = useCallback(async () => {
     setBootError('');
@@ -50,9 +51,14 @@ export function App() {
     }
   }, [activeTab, inActiveGame]);
 
-  const handleStartStudy = (topic: ToeicTopic | 'ALL') => {
+  const handleStartStudy = (topic: StudyTopicFilter) => {
     setStudyTopic(topic);
     setActiveTab('study');
+  };
+
+  const handleOpenGames = (initialPool: GamePoolMode | null = null) => {
+    setGameInitialPool(initialPool);
+    setActiveTab('games');
   };
 
   if (!ready) {
@@ -71,14 +77,18 @@ export function App() {
     <Layout
       activeTab={activeTab}
       settings={settings}
-      onSelectTab={(tab) => setActiveTab(tab)}
+      onSelectTab={(tab) => {
+        if (tab === 'games') setGameInitialPool(null);
+        setActiveTab(tab);
+      }}
       hideChrome={activeTab === 'study' || (activeTab === 'games' && inActiveGame)}
     >
       {activeTab === 'dashboard' && (
         <DashboardPage
           settings={settings}
           onStartStudy={handleStartStudy}
-          onGoGames={() => setActiveTab('games')}
+          onGoGames={() => handleOpenGames(null)}
+          onGoHealthcareGames={() => handleOpenGames('healthcare')}
           onGoTopics={() => setActiveTab('topics')}
           onGoJournal={() => setActiveTab('journal')}
           onGoSettings={() => setActiveTab('settings')}
@@ -98,6 +108,7 @@ export function App() {
       {activeTab === 'games' && (
         <GamesPage
           settings={settings}
+          initialPoolMode={gameInitialPool}
           onUpdateSettings={updateSettings}
           onPlayingChange={setInActiveGame}
           onGoStudy={() => handleStartStudy('ALL')}

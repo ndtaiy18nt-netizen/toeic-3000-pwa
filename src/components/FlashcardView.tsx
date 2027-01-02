@@ -1,24 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Briefcase,
-  Building2,
-  Cpu,
-  Factory,
   Globe,
   ImageOff,
   Lightbulb,
   Loader2,
-  Megaphone,
-  Plane,
   RefreshCw,
   RotateCcw,
   Sparkles,
-  Users,
-  Utensils,
   Volume2,
-  Wallet,
 } from 'lucide-react';
-import { TOPIC_META, type AppSettings, type ImageSource, type ToeicTopic, type VocabCard } from '../types/vocab';
+import { TOPIC_META, type AppSettings, type ImageSource, type VocabCard } from '../types/vocab';
+import { TOPIC_ICON } from '../utils/topicIcons';
 import { getFallbackIllustration, resolveCardImage } from '../services/imageService';
 import { playWordAudio, speakText } from '../services/audioService';
 
@@ -36,19 +28,6 @@ interface FlashcardViewProps {
   onCardUpdated: (updated: VocabCard) => void;
   audioTriggerKey?: number;
 }
-
-const TOPIC_ICON: Record<ToeicTopic, typeof Briefcase> = {
-  Office: Building2,
-  'Finance & Banking': Wallet,
-  'HR & Recruitment': Users,
-  'Marketing & Sales': Megaphone,
-  'Travel & Logistics': Plane,
-  Manufacturing: Factory,
-  'Daily Business': Briefcase,
-  'Technology & Media': Cpu,
-  'Dining, Health & Housing': Utensils,
-  General: Globe,
-};
 
 const SOURCE_LABEL: Record<ImageSource, string> = {
   pexels: 'Pexels',

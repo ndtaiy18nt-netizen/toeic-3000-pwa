@@ -52,6 +52,12 @@ function coerceTopic(raw: unknown, fallback: ToeicTopic): ToeicTopic {
   const norm = raw.trim().toLowerCase();
   const exact = TOEIC_TOPICS.find((t) => t.toLowerCase() === norm);
   if (exact) return exact;
+  if (norm.includes('doctor') || norm.includes('clinical') || norm.includes('physician') || norm.includes('bác sĩ') || norm.includes('symptom') || norm.includes('diagnos'))
+    return 'Medical: Doctor';
+  if (norm.includes('lab') || norm.includes('specimen') || norm.includes('xét nghiệm') || norm.includes('ktv') || norm.includes('phlebotom') || norm.includes('hematol'))
+    return 'Medical: Lab Tech';
+  if (norm.includes('triage') || norm.includes('lễ tân') || (norm.includes('reception') && (norm.includes('med') || norm.includes('clinic') || norm.includes('hospital') || norm.includes('patient'))))
+    return 'Medical: Reception';
   if (norm.includes('financ') || norm.includes('bank') || norm.includes('money')) return 'Finance & Banking';
   if (norm.includes('hr') || norm.includes('recruit') || norm.includes('human')) return 'HR & Recruitment';
   if (norm.includes('market') || norm.includes('sales') || norm.includes('advert')) return 'Marketing & Sales';
@@ -230,7 +236,7 @@ Trả về DUY NHẤT 1 JSON object có đúng các key sau:
   "ipa": "phiên âm IPA chuẩn US nằm trong dấu /.../",
   "pos": "từ loại viết tắt như n. / v. / adj. / adv.",
   "viMeaning": "nghĩa tiếng Việt ngắn gọn, sát ngữ cảnh TOEIC (tối đa 10 từ)",
-  "topic": "chọn ĐÚNG 1 trong 8 giá trị: ${TOEIC_TOPICS.join(' | ')}",
+  "topic": "chọn ĐÚNG 1 trong ${TOEIC_TOPICS.length} giá trị: ${TOEIC_TOPICS.join(' | ')}",
   "exampleEn": "1 câu ví dụ tiếng Anh ngắn gọn công sở/TOEIC (phải chứa nguyên từ '${word}')",
   "exampleVi": "dịch tiếng Việt tự nhiên của câu ví dụ",
   "mnemonic": "mẹo nhớ ngắn gọn 1 câu (gốc từ/cách liên tưởng), để chuỗi rỗng nếu không thật sự hay",
@@ -254,7 +260,7 @@ Trả về DUY NHẤT 1 JSON object với key là "items" chứa mảng các obj
       "ipa": "phiên âm IPA US nằm trong /.../",
       "pos": "n. / v. / adj. / adv.",
       "viMeaning": "nghĩa tiếng Việt ngắn gọn sát ngữ cảnh TOEIC",
-      "topic": "chọn ĐÚNG 1 trong 8 giá trị: ${TOEIC_TOPICS.join(' | ')}",
+      "topic": "chọn ĐÚNG 1 trong ${TOEIC_TOPICS.length} giá trị: ${TOEIC_TOPICS.join(' | ')}",
       "exampleEn": "1 câu ví dụ ngắn ngữ cảnh công sở/TOEIC chứa nguyên từ gốc",
       "exampleVi": "bản dịch tiếng Việt tự nhiên",
       "mnemonic": "mẹo nhớ nhanh 1 câu (hoặc chuỗi rỗng)",

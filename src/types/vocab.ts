@@ -1,4 +1,10 @@
-export const TOEIC_TOPICS = [
+export const HEALTHCARE_TOPICS = [
+  'Medical: Doctor',
+  'Medical: Lab Tech',
+  'Medical: Reception',
+] as const;
+
+export const GENERAL_TOEIC_TOPICS = [
   'Office',
   'Finance & Banking',
   'HR & Recruitment',
@@ -11,10 +17,20 @@ export const TOEIC_TOPICS = [
   'General',
 ] as const;
 
+export const TOEIC_TOPICS = [...HEALTHCARE_TOPICS, ...GENERAL_TOEIC_TOPICS] as const;
+
+export type HealthcareTopic = (typeof HEALTHCARE_TOPICS)[number];
 export type ToeicTopic = (typeof TOEIC_TOPICS)[number];
+export type StudyTopicFilter = ToeicTopic | 'ALL' | 'HEALTHCARE';
+
+export function isHealthcareTopic(topic: ToeicTopic): topic is HealthcareTopic {
+  return (HEALTHCARE_TOPICS as readonly string[]).includes(topic);
+}
 
 export interface TopicMeta {
   id: ToeicTopic;
+  category: 'healthcare' | 'toeic';
+  roleVi?: string;
   labelVi: string;
   description: string;
   accentBg: string;
@@ -24,8 +40,42 @@ export interface TopicMeta {
 }
 
 export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
+  'Medical: Doctor': {
+    id: 'Medical: Doctor',
+    category: 'healthcare',
+    roleVi: 'Bác sĩ',
+    labelVi: 'Bác sĩ (Khám & Điều trị)',
+    description: 'Triệu chứng, bệnh học, thăm khám, chẩn đoán, kê đơn và tư vấn điều trị.',
+    accentBg: 'bg-teal-50 dark:bg-teal-950/60',
+    accentText: 'text-teal-700 dark:text-teal-300',
+    barColor: 'bg-teal-600',
+    emojiColor: '#0D9488',
+  },
+  'Medical: Lab Tech': {
+    id: 'Medical: Lab Tech',
+    category: 'healthcare',
+    roleVi: 'KTV Xét nghiệm',
+    labelVi: 'KTV Xét nghiệm (Lab)',
+    description: 'Lấy máu, bệnh phẩm, thiết bị phòng lab, huyết học, sinh hóa, vi sinh và QC.',
+    accentBg: 'bg-cyan-50 dark:bg-cyan-950/60',
+    accentText: 'text-cyan-700 dark:text-cyan-300',
+    barColor: 'bg-cyan-600',
+    emojiColor: '#0891B2',
+  },
+  'Medical: Reception': {
+    id: 'Medical: Reception',
+    category: 'healthcare',
+    roleVi: 'Lễ tân Y tế',
+    labelVi: 'Lễ tân Y tế (Tiếp đón)',
+    description: 'Đặt lịch, đăng ký, phân loại, chuyên khoa, bảo mật hồ sơ và bảo hiểm/viện phí.',
+    accentBg: 'bg-rose-50 dark:bg-rose-950/60',
+    accentText: 'text-rose-700 dark:text-rose-300',
+    barColor: 'bg-rose-600',
+    emojiColor: '#E11D48',
+  },
   Office: {
     id: 'Office',
+    category: 'toeic',
     labelVi: 'Văn phòng & Hành chính',
     description: 'Cuộc họp, thiết bị, tài liệu, thông báo nội bộ.',
     accentBg: 'bg-sky-50 dark:bg-sky-950/60',
@@ -35,6 +85,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'Finance & Banking': {
     id: 'Finance & Banking',
+    category: 'toeic',
     labelVi: 'Tài chính & Ngân hàng',
     description: 'Hóa đơn, ngân sách, thanh toán, doanh thu, thuế.',
     accentBg: 'bg-emerald-50 dark:bg-emerald-950/60',
@@ -44,6 +95,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'HR & Recruitment': {
     id: 'HR & Recruitment',
+    category: 'toeic',
     labelVi: 'Nhân sự & Tuyển dụng',
     description: 'Ứng viên, phỏng vấn, lương thưởng, phúc lợi.',
     accentBg: 'bg-amber-50 dark:bg-amber-950/60',
@@ -53,6 +105,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'Marketing & Sales': {
     id: 'Marketing & Sales',
+    category: 'toeic',
     labelVi: 'Tiếp thị & Bán hàng',
     description: 'Quảng cáo, chiến dịch, khách hàng, khuyến mãi.',
     accentBg: 'bg-rose-50 dark:bg-rose-950/60',
@@ -62,6 +115,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'Travel & Logistics': {
     id: 'Travel & Logistics',
+    category: 'toeic',
     labelVi: 'Du lịch & Vận chuyển',
     description: 'Chuyến bay, khách sạn, hải quan, giao nhận kho.',
     accentBg: 'bg-cyan-50 dark:bg-cyan-950/60',
@@ -71,6 +125,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   Manufacturing: {
     id: 'Manufacturing',
+    category: 'toeic',
     labelVi: 'Sản xuất & Kỹ thuật',
     description: 'Lắp ráp, bảo trì, chất lượng, nhà xưởng, an toàn.',
     accentBg: 'bg-orange-50 dark:bg-orange-950/60',
@@ -80,6 +135,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'Daily Business': {
     id: 'Daily Business',
+    category: 'toeic',
     labelVi: 'Giao tiếp công sở',
     description: 'Hợp đồng, đàm phán, xác nhận, phối hợp dự án.',
     accentBg: 'bg-blue-50 dark:bg-blue-950/60',
@@ -89,6 +145,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'Technology & Media': {
     id: 'Technology & Media',
+    category: 'toeic',
     labelVi: 'Công nghệ & Truyền thông',
     description: 'Máy tính, phần mềm, mạng, báo chí, tin tức.',
     accentBg: 'bg-teal-50 dark:bg-teal-950/60',
@@ -98,6 +155,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   'Dining, Health & Housing': {
     id: 'Dining, Health & Housing',
+    category: 'toeic',
     labelVi: 'Ẩm thực, Y tế & Đời sống',
     description: 'Nhà hàng, sức khỏe, căn hộ, sinh hoạt thường nhật.',
     accentBg: 'bg-lime-50 dark:bg-lime-950/60',
@@ -107,6 +165,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
   },
   General: {
     id: 'General',
+    category: 'toeic',
     labelVi: 'Từ vựng nền tảng',
     description: 'Từ vựng tổng hợp cốt lõi dùng trong mọi ngữ cảnh.',
     accentBg: 'bg-slate-100 dark:bg-slate-800/80',
@@ -118,7 +177,7 @@ export const TOPIC_META: Record<ToeicTopic, TopicMeta> = {
 
 export type CardStatus = 'new' | 'learning' | 'review' | 'mastered';
 export type SrsRating = 'again' | 'hard' | 'good' | 'easy';
-export type VocabSource = 'seed' | 'toeic' | 'tsl' | 'oxford3000' | 'pdf-v2' | 'custom';
+export type VocabSource = 'seed' | 'toeic' | 'tsl' | 'oxford3000' | 'pdf-v2' | 'medical-v1' | 'custom';
 export type ImageSource =
   | 'pexels'
   | 'unsplash'
@@ -307,7 +366,7 @@ export interface SrsPreview {
 export type AppTab = 'dashboard' | 'study' | 'games' | 'topics' | 'journal' | 'settings';
 
 export type GameType = 'speed-quiz' | 'word-match' | 'listening' | 'scramble';
-export type GamePoolMode = 'studied' | 'topic' | 'all';
+export type GamePoolMode = 'studied' | 'healthcare' | 'topic' | 'all';
 export type QuizDirection = 'en-to-vi' | 'vi-to-en' | 'mixed';
 
 export interface GameConfig {

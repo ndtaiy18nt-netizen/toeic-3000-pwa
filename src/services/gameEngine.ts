@@ -1,12 +1,13 @@
 import { db } from '../db/database';
-import type {
-  DailyLog,
-  GameConfig,
-  GameModeStats,
-  GameResultSummary,
-  GameStatsStore,
-  GameType,
-  VocabCard,
+import {
+  isHealthcareTopic,
+  type DailyLog,
+  type GameConfig,
+  type GameModeStats,
+  type GameResultSummary,
+  type GameStatsStore,
+  type GameType,
+  type VocabCard,
 } from '../types/vocab';
 import { getTodayDateKey } from './srsEngine';
 
@@ -144,6 +145,14 @@ export function buildGameDeck(
       }
     }
     selected = shuffleArray(selected);
+  } else if (config.poolMode === 'healthcare') {
+    const medicalCards = validPool.filter((w) => isHealthcareTopic(w.topic));
+    selected = dedupeDeck(shuffleArray(medicalCards)).slice(0, targetCount);
+    if (selected.length < targetCount) {
+      const medCount = selected.length;
+      appendUnique(shuffleArray(validPool));
+      note = `Bộ Y tế hiện có ${medCount} từ phù hợp — đã bổ sung thêm từ khác để đủ ${selected.length} lượt.`;
+    }
   } else if (config.poolMode === 'topic') {
     const topicCards = validPool.filter((w) => w.topic === config.topic);
     selected = dedupeDeck(shuffleArray(topicCards)).slice(0, targetCount);
@@ -195,6 +204,11 @@ export function pickDistractors(target: VocabCard, pool: VocabCard[], count = 3)
   // Tier 2: same topic
   if (chosen.length < count) {
     tryAddFrom(pool.filter((c) => c.topic === target.topic));
+  }
+
+  // Tier 2.5: sibling healthcare roles stay contextually relevant
+  if (chosen.length < count && isHealthcareTopic(target.topic)) {
+    tryAddFrom(pool.filter((c) => isHealthcareTopic(c.topic)));
   }
 
   // Tier 3: entire pool

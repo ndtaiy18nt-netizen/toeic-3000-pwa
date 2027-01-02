@@ -3,35 +3,32 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
   BookOpen,
-  Briefcase,
-  Building2,
   ChevronLeft,
   ChevronRight,
-  Cpu,
-  Factory,
-  Globe,
+  HeartPulse,
+  List,
   Loader2,
-  Megaphone,
   Pencil,
-  Plane,
   Plus,
   Search,
   Sparkles,
   Upload,
-  Users,
-  Utensils,
   Volume2,
-  Wallet,
 } from 'lucide-react';
 import { db } from '../db/database';
 import {
+  GENERAL_TOEIC_TOPICS,
+  HEALTHCARE_TOPICS,
+  isHealthcareTopic,
   TOEIC_TOPICS,
   TOPIC_META,
   type AppSettings,
   type CardStatus,
+  type StudyTopicFilter,
   type ToeicTopic,
   type VocabCard,
 } from '../types/vocab';
+import { TOPIC_ICON } from '../utils/topicIcons';
 import { hasActiveAiKey } from '../services/settingsStore';
 import { enrichAndSaveCard } from '../services/aiService';
 import { playWordAudio } from '../services/audioService';
@@ -40,22 +37,9 @@ import { WordEditorModal } from '../components/WordEditorModal';
 
 interface TopicsLibraryPageProps {
   settings: AppSettings;
-  onStartStudy: (topic: ToeicTopic | 'ALL') => void;
+  onStartStudy: (topic: StudyTopicFilter) => void;
   onOpenSettings: () => void;
 }
-
-const TOPIC_ICON: Record<ToeicTopic, typeof Briefcase> = {
-  Office: Building2,
-  'Finance & Banking': Wallet,
-  'HR & Recruitment': Users,
-  'Marketing & Sales': Megaphone,
-  'Travel & Logistics': Plane,
-  Manufacturing: Factory,
-  'Daily Business': Briefcase,
-  'Technology & Media': Cpu,
-  'Dining, Health & Housing': Utensils,
-  General: Globe,
-};
 
 type LibrarySort = 'rank' | 'alpha' | 'topic' | 'status';
 
@@ -68,7 +52,7 @@ export function TopicsLibraryPage({
 }: TopicsLibraryPageProps) {
   const [subTab, setSubTab] = useState<'topics' | 'library'>('topics');
   const [search, setSearch] = useState('');
-  const [filterTopic, setFilterTopic] = useState<ToeicTopic | 'ALL'>('ALL');
+  const [filterTopic, setFilterTopic] = useState<StudyTopicFilter>('ALL');
   const [filterStatus, setFilterStatus] = useState<CardStatus | 'ALL'>('ALL');
   const [filterEnriched, setFilterEnriched] = useState<'ALL' | 'ENRICHED' | 'MISSING'>('ALL');
   const [sortBy, setSortBy] = useState<LibrarySort>('rank');
@@ -101,29 +85,46 @@ export function TopicsLibraryPage({
 
     let totalMastered = 0;
     let totalDue = 0;
+    let healthcareTotal = 0;
+    let healthcareMastered = 0;
+    let healthcareDue = 0;
 
     for (const w of words) {
       const bucket = map[w.topic] || map.General;
       bucket.total += 1;
+      const isMed = isHealthcareTopic(w.topic);
+      if (isMed) healthcareTotal += 1;
+
       if (w.status === 'mastered') {
         bucket.mastered += 1;
         totalMastered += 1;
+        if (isMed) healthcareMastered += 1;
       }
       if (w.status !== 'new' && w.nextReviewDate <= now) {
         bucket.due += 1;
         totalDue += 1;
+        if (isMed) healthcareDue += 1;
       }
       if (!w.viMeaning || !w.exampleEn) {
         bucket.missingCards.push(w);
       }
     }
-    return { map, total: words.length, totalMastered, totalDue };
+    return {
+      map,
+      total: words.length,
+      totalMastered,
+      totalDue,
+      healthcareTotal,
+      healthcareMastered,
+      healthcareDue,
+    };
   }, [allWords]);
 
   const filteredWords = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = (allWords || []).filter((w) => {
-      if (filterTopic !== 'ALL' && w.topic !== filterTopic) return false;
+      if (filterTopic === 'HEALTHCARE' && !isHealthcareTopic(w.topic)) return false;
+      if (filterTopic !== 'ALL' && filterTopic !== 'HEALTHCARE' && w.topic !== filterTopic) return false;
       if (filterStatus !== 'ALL' && w.status !== filterStatus) return false;
       const isRich = Boolean(w.viMeaning && w.exampleEn);
       if (filterEnriched === 'ENRICHED' && !isRich) return false;
@@ -261,109 +262,215 @@ export function TopicsLibraryPage({
       </div>
 
       {subTab === 'topics' ? (
-        <div className="space-y-4">
-          {/* ALL roadmap card */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-[#0F4C81]/25 bg-white/95 p-5 shadow-xs backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between dark:border-sky-800/60 dark:bg-[#131C2E]/95">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0F4C81] text-white dark:bg-sky-600">
-                <BookOpen className="h-6 w-6" />
+        <div className="space-y-6">
+          {/* Dedicated Healthcare Staff Pack */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 rounded-2xl border border-teal-200/80 bg-white/95 p-5 shadow-xs backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between dark:border-teal-900/60 dark:bg-[#131C2E]/95">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-white">
+                  <HeartPulse className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    Bộ chuyên ngành Nhân viên Y tế (Bác sĩ · KTV XN · Lễ tân)
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {topicStats.healthcareTotal} từ có sẵn IPA, nghĩa, ví dụ & mẹo nhớ ·{' '}
+                    {topicStats.healthcareMastered} đã thuộc · {topicStats.healthcareDue} chờ ôn
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Tất cả (Lộ trình từ file PDF · {topicStats.total.toLocaleString('vi-VN')} từ)
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {topicStats.totalMastered} / {topicStats.total} từ đã thuộc ·{' '}
-                  {topicStats.totalDue} thẻ đang chờ ôn tập
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => onStartStudy('HEALTHCARE')}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-700"
+              >
+                Học toàn bộ khối Y tế
+                <ArrowRight className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onStartStudy('ALL')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F4C81] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500"
-            >
-              Học theo lộ trình
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
 
-          {/* 10 Topic Cards */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            {TOEIC_TOPICS.map((topic) => {
-              const meta = TOPIC_META[topic];
-              const Icon = TOPIC_ICON[topic];
-              const s = topicStats.map[topic];
-              const pct = s.total > 0 ? Math.round((s.mastered / s.total) * 100) : 0;
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+              {HEALTHCARE_TOPICS.map((topic) => {
+                const meta = TOPIC_META[topic];
+                const Icon = TOPIC_ICON[topic];
+                const s = topicStats.map[topic];
+                const pct = s.total > 0 ? Math.round((s.mastered / s.total) * 100) : 0;
 
-              return (
-                <div
-                  key={topic}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`flex h-10 w-10 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
-                        >
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <div>
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {topic}
-                          </h3>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {meta.labelVi}
-                          </p>
+                return (
+                  <div
+                    key={topic}
+                    className="flex flex-col justify-between rounded-2xl border border-teal-200/70 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-teal-900/50 dark:bg-[#131C2E]/95"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
+                          >
+                            <Icon className="h-5 w-5" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                              {meta.labelVi}
+                            </h3>
+                            <p className="text-[11px] font-medium text-slate-400">{topic}</p>
+                          </div>
+                        </div>
+                        {s.due > 0 && (
+                          <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                            {s.due} ôn
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+                        {meta.description}
+                      </p>
+                      <div className="mt-3.5">
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span className="text-slate-600 dark:text-slate-300">
+                            {s.mastered} / {s.total} đã thuộc
+                          </span>
+                          <span className="font-mono text-teal-700 dark:text-teal-400">{pct}%</span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div className={`h-full rounded-full ${meta.barColor}`} style={{ width: `${pct}%` }} />
                         </div>
                       </div>
-                      {s.due > 0 && (
-                        <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
-                          {s.due} ôn
-                        </span>
-                      )}
                     </div>
-                    <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
-                      {meta.description}
-                    </p>
-                    <div className="mt-3.5">
-                      <div className="flex items-center justify-between text-xs font-semibold">
-                        <span className="text-slate-600 dark:text-slate-300">
-                          {s.mastered} / {s.total} đã thuộc
-                        </span>
-                        <span className="font-mono text-[#0F4C81] dark:text-sky-400">{pct}%</span>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div className={`h-full rounded-full ${meta.barColor}`} style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="mt-4 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onStartStudy(topic)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F4C81] px-3 py-2 text-xs font-bold text-white hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500"
-                    >
-                      Học chủ đề này
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                    {s.missingCards.length > 0 && (
+                    <div className="mt-4 flex flex-col gap-2">
                       <button
                         type="button"
-                        onClick={() => handleOpenTopicBatch(topic)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        title={`Bổ sung ví dụ bằng AI cho ${topic}`}
+                        onClick={() => onStartStudy(topic)}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-700"
                       >
-                        <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                        AI ({s.missingCards.length})
+                        Học vai trò này
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFilterTopic(topic);
+                          setPage(1);
+                          setSubTab('library');
+                        }}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        <List className="h-3.5 w-3.5" />
+                        Xem danh sách từ ({s.total})
+                      </button>
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* General TOEIC 3000 Section */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-4 rounded-2xl border border-[#0F4C81]/25 bg-white/95 p-5 shadow-xs backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between dark:border-sky-800/60 dark:bg-[#131C2E]/95">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0F4C81] text-white dark:bg-sky-600">
+                  <BookOpen className="h-6 w-6" />
                 </div>
-              );
-            })}
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Bộ TOEIC 3000 cơ bản (Lộ trình tổng hợp · {topicStats.total.toLocaleString('vi-VN')} từ)
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {topicStats.totalMastered} / {topicStats.total} từ đã thuộc ·{' '}
+                    {topicStats.totalDue} thẻ đang chờ ôn tập
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onStartStudy('ALL')}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F4C81] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500"
+              >
+                Học theo lộ trình
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* 10 Topic Cards */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {GENERAL_TOEIC_TOPICS.map((topic) => {
+                const meta = TOPIC_META[topic];
+                const Icon = TOPIC_ICON[topic];
+                const s = topicStats.map[topic];
+                const pct = s.total > 0 ? Math.round((s.mastered / s.total) * 100) : 0;
+
+                return (
+                  <div
+                    key={topic}
+                    className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
+                          >
+                            <Icon className="h-5 w-5" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                              {topic}
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {meta.labelVi}
+                            </p>
+                          </div>
+                        </div>
+                        {s.due > 0 && (
+                          <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                            {s.due} ôn
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+                        {meta.description}
+                      </p>
+                      <div className="mt-3.5">
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span className="text-slate-600 dark:text-slate-300">
+                            {s.mastered} / {s.total} đã thuộc
+                          </span>
+                          <span className="font-mono text-[#0F4C81] dark:text-sky-400">{pct}%</span>
+                        </div>
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div className={`h-full rounded-full ${meta.barColor}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onStartStudy(topic)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F4C81] px-3 py-2 text-xs font-bold text-white hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500"
+                      >
+                        Học chủ đề này
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                      {s.missingCards.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTopicBatch(topic)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          title={`Bổ sung ví dụ bằng AI cho ${topic}`}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                          AI ({s.missingCards.length})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : (
@@ -385,19 +492,32 @@ export function TopicsLibraryPage({
             </div>
 
             <select
+              id="library-topic-filter"
               value={filterTopic}
               onChange={(e) => {
-                setFilterTopic(e.target.value as ToeicTopic | 'ALL');
+                setFilterTopic(e.target.value as StudyTopicFilter);
                 setPage(1);
               }}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium outline-none dark:border-slate-700 dark:bg-slate-900"
             >
               <option value="ALL">Mọi chủ đề</option>
-              {TOEIC_TOPICS.map((t) => (
-                <option key={t} value={t}>
-                  {t} ({topicStats.map[t].total})
-                </option>
-              ))}
+              <option value="HEALTHCARE">
+                Tất cả bộ Nhân viên Y tế ({topicStats.healthcareTotal})
+              </option>
+              <optgroup label="Bộ Nhân viên Y tế (3 vai trò)">
+                {HEALTHCARE_TOPICS.map((t) => (
+                  <option key={t} value={t}>
+                    {TOPIC_META[t].labelVi} ({topicStats.map[t].total})
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Bộ TOEIC 3000 (10 chủ đề)">
+                {GENERAL_TOEIC_TOPICS.map((t) => (
+                  <option key={t} value={t}>
+                    {t} ({topicStats.map[t].total})
+                  </option>
+                ))}
+              </optgroup>
             </select>
 
             <select

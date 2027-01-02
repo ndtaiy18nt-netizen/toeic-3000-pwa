@@ -3,60 +3,45 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
   BookOpenCheck,
-  Briefcase,
-  Building2,
   CheckCircle2,
-  Cpu,
-  Factory,
   Flame,
   Gamepad2,
-  Globe,
-  Megaphone,
+  HeartPulse,
   NotebookText,
-  Plane,
   Sparkles,
-  Users,
-  Utensils,
-  Wallet,
 } from 'lucide-react';
 import { db } from '../db/database';
 import {
+  GENERAL_TOEIC_TOPICS,
+  HEALTHCARE_TOPICS,
+  isHealthcareTopic,
   TOEIC_TOPICS,
   TOPIC_META,
   type AppSettings,
+  type StudyTopicFilter,
   type ToeicTopic,
   type VocabCard,
 } from '../types/vocab';
+import { TOPIC_ICON } from '../utils/topicIcons';
 import { calculateStreak, getTodayDateKey } from '../services/srsEngine';
 import { getActiveAiLabel, hasActiveAiKey } from '../services/settingsStore';
 import { BatchEnrichModal } from '../components/BatchEnrichModal';
 
 interface DashboardPageProps {
   settings: AppSettings;
-  onStartStudy: (topic: ToeicTopic | 'ALL') => void;
+  onStartStudy: (topic: StudyTopicFilter) => void;
   onGoGames: () => void;
+  onGoHealthcareGames: () => void;
   onGoTopics: () => void;
   onGoJournal: () => void;
   onGoSettings: () => void;
 }
 
-const TOPIC_ICON: Record<ToeicTopic, typeof Briefcase> = {
-  Office: Building2,
-  'Finance & Banking': Wallet,
-  'HR & Recruitment': Users,
-  'Marketing & Sales': Megaphone,
-  'Travel & Logistics': Plane,
-  Manufacturing: Factory,
-  'Daily Business': Briefcase,
-  'Technology & Media': Cpu,
-  'Dining, Health & Housing': Utensils,
-  General: Globe,
-};
-
 export function DashboardPage({
   settings,
   onStartStudy,
   onGoGames,
+  onGoHealthcareGames,
   onGoTopics,
   onGoJournal,
   onGoSettings,
@@ -84,6 +69,9 @@ export function DashboardPage({
     let dueNow = 0;
     let withMeaningTotal = 0;
     let withExampleTotal = 0;
+    let healthcareTotal = 0;
+    let healthcareMastered = 0;
+    let healthcareDue = 0;
 
     const topicCounts = Object.fromEntries(
       TOEIC_TOPICS.map((t) => [t, { total: 0, mastered: 0, due: 0 }])
@@ -97,10 +85,13 @@ export function DashboardPage({
       if (w.isEnriched === 1 || (w.viMeaning && w.exampleEn)) withExampleTotal += 1;
       const t = topicCounts[w.topic] || topicCounts.General;
       t.total += 1;
+      const isMed = isHealthcareTopic(w.topic);
+      if (isMed) healthcareTotal += 1;
 
       if (w.status === 'mastered') {
         mastered += 1;
         t.mastered += 1;
+        if (isMed) healthcareMastered += 1;
       } else if (w.status === 'new') {
         newTotal += 1;
         newList.push(w);
@@ -111,6 +102,7 @@ export function DashboardPage({
       if (w.status !== 'new' && w.nextReviewDate <= now) {
         dueNow += 1;
         t.due += 1;
+        if (isMed) healthcareDue += 1;
         dueList.push(w);
       }
     }
@@ -126,6 +118,10 @@ export function DashboardPage({
 
     return {
       total: words.length,
+      toeicTotal: words.length - healthcareTotal,
+      healthcareTotal,
+      healthcareMastered,
+      healthcareDue,
       mastered,
       learning,
       newTotal,
@@ -157,11 +153,18 @@ export function DashboardPage({
             Sẵn sàng cho phiên học hôm nay
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Bộ <strong className="text-slate-900 dark:text-white">{stats.total.toLocaleString('vi-VN')} từ TOEIC</strong> (PDF v2) ·{' '}
+            <strong className="text-slate-900 dark:text-white">
+              {stats.toeicTotal.toLocaleString('vi-VN')} TOEIC
+            </strong>{' '}
+            +{' '}
+            <strong className="text-teal-700 dark:text-teal-300">
+              {stats.healthcareTotal} Y tế
+            </strong>{' '}
+            ·{' '}
             <strong className="text-[#0F4C81] dark:text-sky-400">
               {stats.withMeaningTotal.toLocaleString('vi-VN')}
             </strong>{' '}
-            từ đã có nghĩa Việt · {stats.withExampleTotal.toLocaleString('vi-VN')} từ có ví dụ
+            có nghĩa Việt · {stats.withExampleTotal.toLocaleString('vi-VN')} có ví dụ
           </p>
         </div>
 
@@ -349,11 +352,118 @@ export function DashboardPage({
         </div>
       </section>
 
+      {/* Dedicated Healthcare Staff Pack (3 roles) */}
+      <section
+        id="section-healthcare-pack"
+        className="space-y-3 rounded-3xl border border-teal-200/80 bg-white/95 p-4 shadow-xs backdrop-blur-xs sm:p-5 dark:border-teal-900/60 dark:bg-[#131C2E]/95"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300">
+              <HeartPulse className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Bộ chuyên ngành Nhân viên Y tế ({HEALTHCARE_TOPICS.length} vai trò)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {stats.healthcareTotal} từ & cụm từ có sẵn IPA, nghĩa, ví dụ lâm sàng — học offline ngay
+                {stats.healthcareDue > 0 ? ` · ${stats.healthcareDue} thẻ đến hạn` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              id="btn-study-healthcare-all"
+              onClick={() => onStartStudy('HEALTHCARE')}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 text-xs font-bold text-white transition hover:bg-teal-700 dark:bg-teal-600 dark:hover:bg-teal-500"
+            >
+              Học cả 3 vai trò
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              id="btn-games-healthcare"
+              onClick={onGoHealthcareGames}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+            >
+              <Gamepad2 className="h-3.5 w-3.5" />
+              Mini Game Y tế
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {HEALTHCARE_TOPICS.map((topic) => {
+            const meta = TOPIC_META[topic];
+            const Icon = TOPIC_ICON[topic];
+            const c = stats.topicCounts[topic];
+            const pct = c.total > 0 ? Math.round((c.mastered / c.total) * 100) : 0;
+            const roleId =
+              topic === 'Medical: Doctor'
+                ? 'btn-study-medical-doctor'
+                : topic === 'Medical: Lab Tech'
+                  ? 'btn-study-medical-lab'
+                  : 'btn-study-medical-reception';
+
+            return (
+              <button
+                key={topic}
+                id={roleId}
+                type="button"
+                onClick={() => onStartStudy(topic)}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 text-left transition hover:border-teal-400 hover:bg-white hover:shadow-xs dark:border-slate-700/80 dark:bg-slate-900/50 dark:hover:border-teal-500/60"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${meta.accentBg} ${meta.accentText}`}
+                    >
+                      <Icon className="h-4.5 w-4.5" />
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {c.due > 0 && (
+                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                          {c.due} ôn
+                        </span>
+                      )}
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 shadow-xs dark:bg-slate-800 dark:text-slate-300">
+                        {c.total} từ
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-sm font-extrabold text-slate-900 group-hover:text-teal-700 dark:text-white dark:group-hover:text-teal-300">
+                    {meta.labelVi}
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    {meta.description}
+                  </p>
+                </div>
+
+                <div className="mt-3">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700">
+                    <div className={`h-full rounded-full ${meta.barColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                    <span>
+                      {c.mastered}/{c.total} đã thuộc
+                    </span>
+                    <span>{pct}%</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Topics Quick Access (10 specific TOEIC topics) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Học theo chủ đề TOEIC ({TOEIC_TOPICS.length})
+            Học theo chủ đề TOEIC ({GENERAL_TOEIC_TOPICS.length})
           </h2>
           <button
             type="button"
@@ -366,7 +476,7 @@ export function DashboardPage({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {TOEIC_TOPICS.map((topic) => {
+          {GENERAL_TOEIC_TOPICS.map((topic) => {
             const meta = TOPIC_META[topic];
             const Icon = TOPIC_ICON[topic];
             const c = stats.topicCounts[topic];

@@ -13,6 +13,21 @@ interface ImageCandidate {
 const candidatesMemo = new Map<string, ImageCandidate[]>();
 
 const TOPIC_PALETTES: Record<ToeicTopic, Array<{ bg1: string; bg2: string; accent: string; accent2: string; ink: string }>> = {
+  'Medical: Doctor': [
+    { bg1: '#F0FDFA', bg2: '#CCFBF1', accent: '#0D9488', accent2: '#0F4C81', ink: '#115E59' },
+    { bg1: '#ECFDF5', bg2: '#D1FAE5', accent: '#059669', accent2: '#0D9488', ink: '#064E3B' },
+    { bg1: '#F0F9FF', bg2: '#E0F2FE', accent: '#0284C7', accent2: '#0D9488', ink: '#0C4A6E' },
+  ],
+  'Medical: Lab Tech': [
+    { bg1: '#ECFEFF', bg2: '#CFFAFE', accent: '#0891B2', accent2: '#0F4C81', ink: '#164E63' },
+    { bg1: '#F0F9FF', bg2: '#DBEAFE', accent: '#0369A1', accent2: '#06B6D4', ink: '#0C4A6E' },
+    { bg1: '#F0FDFA', bg2: '#CCFBF1', accent: '#0D9488', accent2: '#0284C7', ink: '#115E59' },
+  ],
+  'Medical: Reception': [
+    { bg1: '#FFF1F2', bg2: '#FFE4E6', accent: '#E11D48', accent2: '#0F4C81', ink: '#881337' },
+    { bg1: '#FFF7ED', bg2: '#FFEDD5', accent: '#EA580C', accent2: '#E11D48', ink: '#7C2D12' },
+    { bg1: '#EFF6FF', bg2: '#FFE4E6', accent: '#0F4C81', accent2: '#E11D48', ink: '#1E3A5F' },
+  ],
   Office: [
     { bg1: '#EFF6FF', bg2: '#DBEAFE', accent: '#0F4C81', accent2: '#38BDF8', ink: '#1E3A5F' },
     { bg1: '#F8FAFC', bg2: '#E2E8F0', accent: '#1D4ED8', accent2: '#F59E0B', ink: '#0F172A' },
@@ -76,6 +91,43 @@ function escapeXml(str: string): string {
 
 function getTopicSceneSvg(topic: ToeicTopic, accent: string, accent2: string): string {
   switch (topic) {
+    case 'Medical: Doctor':
+      return `
+        <rect x="200" y="54" width="240" height="168" rx="20" fill="#FFFFFF" fill-opacity="0.95" stroke="${accent}" stroke-opacity="0.16" stroke-width="2"/>
+        <circle cx="268" cy="112" r="28" fill="${accent}" fill-opacity="0.14"/>
+        <path d="M268 96v32M252 112h32" stroke="${accent}" stroke-width="7" stroke-linecap="round"/>
+        <path d="M316 94h94M316 118h78M316 142h86" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/>
+        <path d="M228 176 L266 176 L282 152 L298 194 L314 168 L330 176 L412 176" stroke="${accent2}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="430" cy="70" r="20" fill="${accent}"/>
+        <path d="M422 70l6 6 11-11" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      `;
+    case 'Medical: Lab Tech':
+      return `
+        <rect x="195" y="56" width="250" height="166" rx="20" fill="#FFFFFF" fill-opacity="0.94" stroke="${accent}" stroke-opacity="0.16" stroke-width="2"/>
+        <rect x="234" y="88" width="28" height="92" rx="14" fill="${accent}" fill-opacity="0.16" stroke="${accent}" stroke-width="3"/>
+        <rect x="238" y="132" width="20" height="44" rx="10" fill="${accent}"/>
+        <rect x="282" y="88" width="28" height="92" rx="14" fill="${accent2}" fill-opacity="0.14" stroke="${accent2}" stroke-width="3"/>
+        <rect x="286" y="118" width="20" height="58" rx="10" fill="${accent2}"/>
+        <path d="M356 92h32v30l28 52a10 10 0 0 1-9 15h-70a10 10 0 0 1-9-15l28-52z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="3.5" stroke-linejoin="round"/>
+        <circle cx="364" cy="158" r="5" fill="${accent}"/>
+        <circle cx="384" cy="166" r="4" fill="${accent2}"/>
+        <rect x="220" y="190" width="200" height="10" rx="5" fill="${accent2}" fill-opacity="0.22"/>
+      `;
+    case 'Medical: Reception':
+      return `
+        <rect x="195" y="54" width="250" height="166" rx="20" fill="#FFFFFF" fill-opacity="0.95" stroke="${accent}" stroke-opacity="0.16" stroke-width="2"/>
+        <rect x="195" y="54" width="250" height="40" rx="20" fill="${accent}"/>
+        <rect x="195" y="76" width="250" height="18" fill="${accent}"/>
+        <circle cx="242" cy="74" r="6" fill="#FFFFFF" fill-opacity="0.88"/>
+        <circle cx="398" cy="74" r="6" fill="#FFFFFF" fill-opacity="0.88"/>
+        <rect x="228" y="114" width="76" height="72" rx="12" fill="${accent}" fill-opacity="0.12"/>
+        <path d="M266 134v32M250 150h32" stroke="${accent}" stroke-width="6" stroke-linecap="round"/>
+        <rect x="322" y="118" width="90" height="12" rx="6" fill="${accent2}" fill-opacity="0.72"/>
+        <rect x="322" y="142" width="76" height="10" rx="5" fill="#CBD5E1"/>
+        <rect x="322" y="162" width="84" height="10" rx="5" fill="#CBD5E1"/>
+        <circle cx="430" cy="196" r="22" fill="${accent2}"/>
+        <path d="M421 196l6 6 12-12" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      `;
     case 'Office':
       return `
         <rect x="200" y="54" width="240" height="162" rx="18" fill="#FFFFFF" fill-opacity="0.92" stroke="${accent}" stroke-opacity="0.14" stroke-width="2"/>

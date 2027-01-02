@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Sparkles, Upload, X } from 'lucide-react';
 import {
-  TOEIC_TOPICS,
+  GENERAL_TOEIC_TOPICS,
+  HEALTHCARE_TOPICS,
+  TOPIC_META,
   type AppSettings,
   type ToeicTopic,
   type VocabCard,
@@ -358,11 +360,22 @@ export function WordEditorModal({
                     onChange={(e) => setTopic(e.target.value as ToeicTopic)}
                     className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none focus:border-[#0F4C81] dark:border-slate-700 dark:bg-slate-900"
                   >
-                    {TOEIC_TOPICS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
+                    {HEALTHCARE_TOPICS.length > 0 && (
+                      <optgroup label="Bộ Nhân viên Y tế">
+                        {HEALTHCARE_TOPICS.map((t) => (
+                          <option key={t} value={t}>
+                            {TOPIC_META[t].labelVi}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Bộ TOEIC 3000">
+                      {GENERAL_TOEIC_TOPICS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
               </div>

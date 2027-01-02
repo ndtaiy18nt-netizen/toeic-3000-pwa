@@ -1,12 +1,13 @@
 import { db } from '../db/database';
-import type {
-  AppSettings,
-  CardStatus,
-  DailyLog,
-  SrsPreview,
-  SrsRating,
-  ToeicTopic,
-  VocabCard,
+import {
+  HEALTHCARE_TOPICS,
+  type AppSettings,
+  type CardStatus,
+  type DailyLog,
+  type SrsPreview,
+  type SrsRating,
+  type StudyTopicFilter,
+  type VocabCard,
 } from '../types/vocab';
 
 const MINUTE_MS = 60 * 1000;
@@ -225,7 +226,7 @@ export interface StudyQueueResult {
 }
 
 export async function buildStudyQueue(
-  topic: ToeicTopic | 'ALL',
+  topic: StudyTopicFilter,
   settings: Pick<AppSettings, 'dailyNewLimit' | 'dailyReviewLimit'>,
   extraNewAllowance = 0
 ): Promise<StudyQueueResult> {
@@ -233,7 +234,11 @@ export async function buildStudyQueue(
   const todayKey = getTodayDateKey(new Date(now));
   const [todayLog, allWords] = await Promise.all([
     db.dailyLogs.get(todayKey),
-    topic === 'ALL' ? db.words.toArray() : db.words.where('topic').equals(topic).toArray(),
+    topic === 'ALL'
+      ? db.words.toArray()
+      : topic === 'HEALTHCARE'
+        ? db.words.where('topic').anyOf([...HEALTHCARE_TOPICS]).toArray()
+        : db.words.where('topic').equals(topic).toArray(),
   ]);
 
   const todayNewStudied = todayLog?.newStudied || 0;

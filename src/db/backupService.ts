@@ -129,7 +129,11 @@ function coerceTopic(raw?: string): ToeicTopic {
   if (!raw) return 'General';
   const norm = raw.trim().toLowerCase();
   const match = TOEIC_TOPICS.find((t) => t.toLowerCase() === norm);
-  return match || 'General';
+  if (match) return match;
+  if (norm.includes('bác sĩ') || norm.includes('doctor') || norm.includes('clinical')) return 'Medical: Doctor';
+  if (norm.includes('xét nghiệm') || norm.includes('ktv') || norm.includes('lab')) return 'Medical: Lab Tech';
+  if (norm.includes('lễ tân') || norm.includes('reception') || norm.includes('triage')) return 'Medical: Reception';
+  return 'General';
 }
 
 export function parseCsvWordlist(text: string): ParsedCustomWord[] {

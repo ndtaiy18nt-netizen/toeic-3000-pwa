@@ -7,7 +7,7 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import type { AppSettings, SrsRating, ToeicTopic, VocabCard } from '../types/vocab';
+import { TOPIC_META, type AppSettings, type SrsRating, type StudyTopicFilter, type VocabCard } from '../types/vocab';
 import { applyReviewToDb, buildStudyQueue, previewRatings } from '../services/srsEngine';
 import { hasActiveAiKey } from '../services/settingsStore';
 import { enrichAndSaveCard } from '../services/aiService';
@@ -16,7 +16,7 @@ import { FlashcardView } from '../components/FlashcardView';
 import { BatchEnrichModal } from '../components/BatchEnrichModal';
 
 interface StudyPageProps {
-  topic: ToeicTopic | 'ALL';
+  topic: StudyTopicFilter;
   settings: AppSettings;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onExit: () => void;
@@ -248,7 +248,13 @@ export function StudyPage({
             </button>
             <div className="min-w-0">
               <p className="truncate text-xs font-bold text-slate-900 sm:text-sm dark:text-white">
-                {topic === 'ALL' ? 'Lộ trình TOEIC 3000' : topic}
+                {topic === 'ALL'
+                  ? 'Lộ trình tổng hợp'
+                  : topic === 'HEALTHCARE'
+                    ? 'Bộ Nhân viên Y tế (3 vai trò)'
+                    : TOPIC_META[topic]?.category === 'healthcare'
+                      ? TOPIC_META[topic].labelVi
+                      : topic}
               </p>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {Math.min(currentIndex + (currentCard ? 1 : 0), queue.length)} / {queue.length} thẻ

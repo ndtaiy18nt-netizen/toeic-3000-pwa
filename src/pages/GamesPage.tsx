@@ -20,6 +20,9 @@ import {
 } from 'lucide-react';
 import { db } from '../db/database';
 import {
+  GENERAL_TOEIC_TOPICS,
+  HEALTHCARE_TOPICS,
+  isHealthcareTopic,
   TOEIC_TOPICS,
   TOPIC_META,
   type AppSettings,
@@ -48,6 +51,7 @@ import { WordScrambleGame } from '../components/games/WordScrambleGame';
 
 interface GamesPageProps {
   settings: AppSettings;
+  initialPoolMode?: GamePoolMode | null;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onPlayingChange: (playing: boolean) => void;
   onGoStudy: () => void;
@@ -116,6 +120,7 @@ const GAME_ORDER: GameType[] = ['speed-quiz', 'word-match', 'listening', 'scramb
 
 export function GamesPage({
   settings,
+  initialPoolMode,
   onUpdateSettings,
   onPlayingChange,
   onGoStudy,
@@ -124,7 +129,10 @@ export function GamesPage({
 
   const [view, setView] = useState<'hub' | 'playing' | 'summary'>('hub');
   const [selectedGame, setSelectedGame] = useState<GameType>('speed-quiz');
-  const [config, setConfig] = useState<GameConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<GameConfig>(() => ({
+    ...DEFAULT_CONFIG,
+    poolMode: initialPoolMode || DEFAULT_CONFIG.poolMode,
+  }));
   const [gameStats, setGameStats] = useState<GameStatsStore>(() => loadGameStats());
 
   const [activeDeck, setActiveDeck] = useState<VocabCard[]>([]);
@@ -138,6 +146,12 @@ export function GamesPage({
   const [srsSavedCount, setSrsSavedCount] = useState<number | null>(null);
 
   useEffect(() => {
+    if (initialPoolMode) {
+      setConfig((prev) => ({ ...prev, poolMode: initialPoolMode }));
+    }
+  }, [initialPoolMode]);
+
+  useEffect(() => {
     onPlayingChange(view === 'playing');
   }, [onPlayingChange, view]);
 
@@ -149,6 +163,7 @@ export function GamesPage({
     const words = allWords || [];
     const valid = words.filter((w) => Boolean(w.viMeaning?.trim()));
     const studied = valid.filter((w) => w.status !== 'new');
+    const healthcare = valid.filter((w) => isHealthcareTopic(w.topic));
     const scrambleEligible = valid.filter(isScrambleEligible);
     const byTopic = Object.fromEntries(
       TOEIC_TOPICS.map((t) => [t, 0])
@@ -159,6 +174,7 @@ export function GamesPage({
     return {
       totalValid: valid.length,
       studiedCount: studied.length,
+      healthcareCount: healthcare.length,
       scrambleCount: scrambleEligible.length,
       byTopic,
     };
@@ -467,6 +483,7 @@ export function GamesPage({
               {(
                 [
                   { id: 'studied', label: `Từ đang học & hay quên (${poolStats.studiedCount})` },
+                  { id: 'healthcare', label: `Bộ Y tế (${poolStats.healthcareCount} từ)` },
                   { id: 'topic', label: 'Theo chủ đề' },
                   { id: 'all', label: `Ngẫu nhiên (${poolStats.totalValid.toLocaleString('vi-VN')} từ)` },
                 ] as Array<{ id: GamePoolMode; label: string }>
@@ -478,7 +495,9 @@ export function GamesPage({
                   onClick={() => setConfig((prev) => ({ ...prev, poolMode: opt.id }))}
                   className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                     config.poolMode === opt.id
-                      ? 'border-[#0F4C81] bg-[#0F4C81] text-white dark:border-sky-500 dark:bg-sky-600'
+                      ? opt.id === 'healthcare'
+                        ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-600'
+                        : 'border-[#0F4C81] bg-[#0F4C81] text-white dark:border-sky-500 dark:bg-sky-600'
                       : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
                   }`}
                 >
@@ -533,7 +552,7 @@ export function GamesPage({
         {config.poolMode === 'topic' && (
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
             <label htmlFor="game-topic-select" className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              Chọn chủ đề TOEIC:
+              Chọn chủ đề / vai trò:
             </label>
             <select
               id="game-topic-select"
@@ -541,11 +560,20 @@ export function GamesPage({
               onChange={(e) => setConfig((prev) => ({ ...prev, topic: e.target.value as ToeicTopic }))}
               className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-[#0F4C81] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
-              {TOEIC_TOPICS.map((t) => (
-                <option key={t} value={t}>
-                  {t} — {TOPIC_META[t].labelVi} ({poolStats.byTopic[t] || 0} từ)
-                </option>
-              ))}
+              <optgroup label="Bộ Nhân viên Y tế (3 vai trò)">
+                {HEALTHCARE_TOPICS.map((t) => (
+                  <option key={t} value={t}>
+                    {TOPIC_META[t].labelVi} ({poolStats.byTopic[t] || 0} từ)
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Bộ TOEIC 3000 (10 chủ đề)">
+                {GENERAL_TOEIC_TOPICS.map((t) => (
+                  <option key={t} value={t}>
+                    {t} — {TOPIC_META[t].labelVi} ({poolStats.byTopic[t] || 0} từ)
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
         )}

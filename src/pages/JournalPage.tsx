@@ -16,10 +16,12 @@ import {
 } from 'lucide-react';
 import { db } from '../db/database';
 import {
+  isHealthcareTopic,
   TOEIC_TOPICS,
   TOPIC_META,
   type AppSettings,
   type SrsRating,
+  type StudyTopicFilter,
   type ToeicTopic,
   type VocabCard,
 } from '../types/vocab';
@@ -33,7 +35,13 @@ interface JournalPageProps {
 type TimeScope = 'all' | 'month' | 'week' | 'day';
 type SortMode = 'by-topic' | 'recent' | 'alpha' | 'weak-first';
 type StatusFilter = 'all' | 'weak' | 'mastered';
-type CopyFormat = 'prompt-part5' | 'prompt-passage' | 'prompt-translate' | 'compact' | 'detailed';
+type CopyFormat =
+  | 'prompt-part5'
+  | 'prompt-passage'
+  | 'prompt-translate'
+  | 'prompt-medical-roleplay'
+  | 'compact'
+  | 'detailed';
 
 interface JournalWordEntry {
   wordId: string;
@@ -150,6 +158,17 @@ Danh sách từ vựng:
 ${wordListBlock}`;
   }
 
+  if (format === 'prompt-medical-roleplay') {
+    return `Hãy đóng vai giảng viên tiếng Anh y khoa chuyên nghiệp. Dựa trên danh sách ${items.length} từ/cụm từ tôi đã học (${periodLabel}) dưới đây, hãy tạo tình huống thực hành giao tiếp thực tế tại bệnh viện/phòng khám quốc tế:
+
+Yêu cầu:
+1. Viết 1 đoạn hội thoại song ngữ Anh – Việt tự nhiên (8–12 lượt thoại) giữa bệnh nhân nước ngoài và nhân viên y tế (Bác sĩ / KTV Xét nghiệm / Lễ tân Y tế), lồng ghép và in đậm tối đa các từ trong danh sách.
+2. Tạo 5 bài tập phản xạ tình huống ngắn (1–2 câu hỏi của bệnh nhân hoặc chỉ đạo nội bộ bằng tiếng Anh/Việt) để tôi tự luyện trả lời, kèm đáp án mẫu ngắn gọn ở cuối.
+
+Danh sách từ vựng:
+${wordListBlock}`;
+  }
+
   // prompt-translate
   return `Hãy tạo bài tập luyện viết & dịch câu Việt → Anh (ngữ cảnh công sở / TOEIC) từ ${items.length} từ vựng tôi đã học (${periodLabel}):
 
@@ -167,7 +186,7 @@ export function JournalPage({ settings }: JournalPageProps) {
   const [selectedMonth, setSelectedMonth] = useState(() => getMonthKey(new Date()));
   const [selectedWeekStart, setSelectedWeekStart] = useState(() => getMonday(new Date()));
 
-  const [filterTopic, setFilterTopic] = useState<ToeicTopic | 'ALL'>('ALL');
+  const [filterTopic, setFilterTopic] = useState<StudyTopicFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortMode, setSortMode] = useState<SortMode>('by-topic');
   const [copyFormat, setCopyFormat] = useState<CopyFormat>('prompt-part5');
@@ -288,9 +307,15 @@ export function JournalPage({ settings }: JournalPageProps) {
     return counts;
   }, [entries]);
 
+  const healthcareCount = useMemo(
+    () => entries.filter((e) => isHealthcareTopic(e.topic)).length,
+    [entries]
+  );
+
   const filteredEntries = useMemo(() => {
     const list = entries.filter((e) => {
-      if (filterTopic !== 'ALL' && e.topic !== filterTopic) return false;
+      if (filterTopic === 'HEALTHCARE' && !isHealthcareTopic(e.topic)) return false;
+      if (filterTopic !== 'ALL' && filterTopic !== 'HEALTHCARE' && e.topic !== filterTopic) return false;
       if (statusFilter === 'weak' && !(e.againCount > 0 || e.hardCount > 0 || e.status === 'learning')) {
         return false;
       }
@@ -591,8 +616,9 @@ export function JournalPage({ settings }: JournalPageProps) {
           </span>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {([
+            { id: 'prompt-medical-roleplay', label: 'Hội thoại Y tế' },
             { id: 'prompt-part5', label: 'Prompt Part 5' },
             { id: 'prompt-passage', label: 'Prompt Đoạn văn' },
             { id: 'prompt-translate', label: 'Prompt Dịch câu' },
@@ -724,6 +750,22 @@ export function JournalPage({ settings }: JournalPageProps) {
           >
             Tất cả chủ đề ({entries.length})
           </button>
+          {healthcareCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilterTopic('HEALTHCARE');
+                setSelectedIds(new Set());
+              }}
+              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                filterTopic === 'HEALTHCARE'
+                  ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-600'
+                  : 'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
+              }`}
+            >
+              Bộ Nhân viên Y tế ({healthcareCount})
+            </button>
+          )}
           {TOEIC_TOPICS.filter((t) => (topicCounts[t] || 0) > 0).map((t) => (
             <button
               key={t}
