@@ -21,10 +21,17 @@
 - **Ảnh minh họa an toàn CORS:** Ưu tiên Pexels/Unsplash (nếu có Key) → Wikipedia / Wikimedia Commons / Openverse → minh họa SVG tối giản theo chủ đề (hoạt động cả offline) + nút **Đổi ảnh khác**.
 - **Phát âm song giọng:** Ưu tiên audio thật từ `api.dictionaryapi.dev`, fallback sang `speechSynthesis` (US/UK, 0.75x/1x), kèm đọc cả câu ví dụ.
 - **Sao lưu thủ công PC ↔ Android:** Export / Import file `.json` (gồm cả từ vựng, SRS và nhật ký `reviewEvents`, không bao gồm API Key).
+- **4 Mini Game luyện từ 100% Offline:**
+  1. **Trắc nghiệm Tốc độ:** 4 lựa chọn `Anh ↔ Việt` / `Trộn`, combo điểm, tùy chọn đếm giờ `12s/câu`.
+  2. **Ghép cặp Siêu tốc:** Nối từ tiếng Anh với nghĩa Việt theo bảng 5 cặp gọn gàng trên Android, tính thời gian hoàn thành.
+  3. **Nghe & Đoán từ:** Phát âm `US/UK` (`0.75x`/`1x`) kèm gợi ý IPA để luyện tai TOEIC Listening.
+  4. **Xếp chữ & Chính tả:** Ghép chữ cái xáo trộn bằng chạm cảm ứng hoặc gõ phím trực tiếp `A–Z`, có nút gợi ý 1 chữ.
+  - Hỗ trợ lọc từ **Đang học & hay quên / Theo chủ đề / Ngẫu nhiên**, lưu kỷ lục cục bộ và nút **Đưa từ sai vào ôn SRS ngay** sau mỗi ván.
 
 ### Thao tác nhanh
-- **PC:** `Space` (lật thẻ) · `1 / 2 / 3 / 4` (Quên / Khó / Nhớ / Quá dễ) · `R` (nghe lại phát âm).
-- **Android:** Chạm để lật thẻ · Vuốt trái (*Quên*) · Vuốt phải (*Nhớ*) · Nút đánh giá nằm gọn vùng ngón cái dưới đáy màn hình.
+- **Flashcard (PC):** `Space` (lật thẻ) · `1 / 2 / 3 / 4` (Quên / Khó / Nhớ / Quá dễ) · `R` (nghe lại phát âm).
+- **Mini Game (PC):** `1–4` (chọn đáp án Trắc nghiệm / Nghe) · `R` (nghe lại) · `H` (gợi ý IPA ở game Nghe) · `A–Z` / `Backspace` (nhập ở game Xếp chữ) · `Enter` (câu tiếp theo).
+- **Android:** Chạm để lật thẻ · Vuốt trái (*Quên*) · Vuốt phải (*Nhớ*) · Chạm nút **Game** ở thanh trên cùng để mở nhanh Mini Game.
 
 ---
 

@@ -6,6 +6,7 @@ import { BootstrapScreen } from './components/BootstrapScreen';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
 import { StudyPage } from './pages/StudyPage';
+import { GamesPage } from './pages/GamesPage';
 import { TopicsLibraryPage } from './pages/TopicsLibraryPage';
 import { JournalPage } from './pages/JournalPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -21,6 +22,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [studyTopic, setStudyTopic] = useState<ToeicTopic | 'ALL'>('ALL');
+  const [inActiveGame, setInActiveGame] = useState(false);
 
   const runBootstrap = useCallback(async () => {
     setBootError('');
@@ -41,6 +43,12 @@ export function App() {
   useEffect(() => {
     void runBootstrap();
   }, [runBootstrap]);
+
+  useEffect(() => {
+    if (activeTab !== 'games' && inActiveGame) {
+      setInActiveGame(false);
+    }
+  }, [activeTab, inActiveGame]);
 
   const handleStartStudy = (topic: ToeicTopic | 'ALL') => {
     setStudyTopic(topic);
@@ -64,12 +72,13 @@ export function App() {
       activeTab={activeTab}
       settings={settings}
       onSelectTab={(tab) => setActiveTab(tab)}
-      hideChrome={activeTab === 'study'}
+      hideChrome={activeTab === 'study' || (activeTab === 'games' && inActiveGame)}
     >
       {activeTab === 'dashboard' && (
         <DashboardPage
           settings={settings}
           onStartStudy={handleStartStudy}
+          onGoGames={() => setActiveTab('games')}
           onGoTopics={() => setActiveTab('topics')}
           onGoJournal={() => setActiveTab('journal')}
           onGoSettings={() => setActiveTab('settings')}
@@ -83,6 +92,15 @@ export function App() {
           onUpdateSettings={updateSettings}
           onExit={() => setActiveTab('dashboard')}
           onOpenSettings={() => setActiveTab('settings')}
+        />
+      )}
+
+      {activeTab === 'games' && (
+        <GamesPage
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          onPlayingChange={setInActiveGame}
+          onGoStudy={() => handleStartStudy('ALL')}
         />
       )}
 

@@ -9,6 +9,7 @@ import {
   Cpu,
   Factory,
   Flame,
+  Gamepad2,
   Globe,
   Megaphone,
   NotebookText,
@@ -33,6 +34,7 @@ import { BatchEnrichModal } from '../components/BatchEnrichModal';
 interface DashboardPageProps {
   settings: AppSettings;
   onStartStudy: (topic: ToeicTopic | 'ALL') => void;
+  onGoGames: () => void;
   onGoTopics: () => void;
   onGoJournal: () => void;
   onGoSettings: () => void;
@@ -54,6 +56,7 @@ const TOPIC_ICON: Record<ToeicTopic, typeof Briefcase> = {
 export function DashboardPage({
   settings,
   onStartStudy,
+  onGoGames,
   onGoTopics,
   onGoJournal,
   onGoSettings,
@@ -278,6 +281,32 @@ export function DashboardPage({
           <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
             Copy từ → AI tạo bài tập →
           </p>
+        </button>
+      </section>
+
+      {/* Quick Launch Mini Games */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xs backdrop-blur-xs sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:border-slate-800 dark:bg-[#131C2E]/95">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-[#0F4C81] dark:bg-sky-950/70 dark:text-sky-300">
+            <Gamepad2 className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Luyện tập qua Mini Game
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Trắc nghiệm tốc độ · Ghép cặp · Nghe đoán từ · Xếp chữ chính tả
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          id="btn-go-games"
+          onClick={onGoGames}
+          className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0F4C81] px-4 text-xs font-bold text-white transition hover:bg-[#0c3f6b] sm:text-sm dark:bg-sky-600 dark:hover:bg-sky-500"
+        >
+          Chơi ngay
+          <ArrowRight className="h-4 w-4" />
         </button>
       </section>
 

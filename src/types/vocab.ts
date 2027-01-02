@@ -304,4 +304,43 @@ export interface SrsPreview {
   labelVi: string;
 }
 
-export type AppTab = 'dashboard' | 'study' | 'topics' | 'journal' | 'settings';
+export type AppTab = 'dashboard' | 'study' | 'games' | 'topics' | 'journal' | 'settings';
+
+export type GameType = 'speed-quiz' | 'word-match' | 'listening' | 'scramble';
+export type GamePoolMode = 'studied' | 'topic' | 'all';
+export type QuizDirection = 'en-to-vi' | 'vi-to-en' | 'mixed';
+
+export interface GameConfig {
+  poolMode: GamePoolMode;
+  topic: ToeicTopic;
+  questionCount: 10 | 15 | 20;
+  quizDirection: QuizDirection;
+  timedQuiz: boolean;
+  autoAudio: boolean;
+}
+
+export interface GameModeStats {
+  bestScore: number;
+  bestAccuracy: number;
+  bestCombo: number;
+  bestTimeSec?: number;
+  playsCount: number;
+  lastPlayedAt?: number;
+}
+
+export interface GameStatsStore {
+  totalGamesPlayed: number;
+  totalCorrect: number;
+  totalAttempted: number;
+  modes: Record<GameType, GameModeStats>;
+}
+
+export interface GameResultSummary {
+  gameType: GameType;
+  score: number;
+  correctCount: number;
+  totalCount: number;
+  bestCombo: number;
+  durationSec: number;
+  mistakes: VocabCard[];
+}
