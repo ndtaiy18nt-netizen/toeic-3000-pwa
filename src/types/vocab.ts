@@ -246,6 +246,8 @@ export interface AppSettings {
   customBgColor: string;
   bgOverlayOpacity: number; // 0..85
   hasCustomBgImage: boolean;
+  hasCustomAvatar: boolean;
+  avatarShape: 'rounded' | 'circle';
   aiProvider: AiProvider;
   geminiApiKey: string;
   geminiModel: string;
@@ -274,6 +276,7 @@ export interface BackupPayload {
   words: VocabCard[];
   dailyLogs: DailyLog[];
   reviewEvents?: ReviewEvent[];
+  customAppAvatar?: string;
   studyPreferences?: Partial<
     Pick<
       AppSettings,
@@ -286,6 +289,7 @@ export interface BackupPayload {
       | 'bgPreset'
       | 'customBgColor'
       | 'bgOverlayOpacity'
+      | 'avatarShape'
     >
   >;
 }

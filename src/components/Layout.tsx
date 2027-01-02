@@ -13,6 +13,7 @@ import type { AppSettings, AppTab } from '../types/vocab';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { useBackgroundStyle } from '../services/settingsStore';
+import { useAppAvatar } from '../services/appAvatarService';
 
 interface LayoutProps {
   activeTab: AppTab;
@@ -34,6 +35,7 @@ export function Layout({ activeTab, settings, onSelectTab, children, hideChrome 
   const isOnline = useOnlineStatus();
   const { canInstall, promptInstall } = usePwaInstall();
   const bgStyle = useBackgroundStyle(settings);
+  const { avatarSrc } = useAppAvatar(settings);
 
   if (hideChrome) {
     return (
@@ -60,9 +62,12 @@ export function Layout({ activeTab, settings, onSelectTab, children, hideChrome 
             className="flex items-center gap-2.5 text-left"
           >
             <img
-              src="./favicon.svg"
+              id="app-header-avatar"
+              src={avatarSrc}
               alt="TOEIC 3000"
-              className="h-8 w-8 rounded-lg shadow-xs"
+              className={`h-8 w-8 object-cover shadow-xs ${
+                settings.avatarShape === 'circle' ? 'rounded-full' : 'rounded-lg'
+              }`}
             />
             <div>
               <span className="block text-sm font-extrabold tracking-tight text-[#0F4C81] dark:text-sky-400">

@@ -1,4 +1,4 @@
-import { db } from './database';
+import { db, loadCustomAppAvatar, saveCustomAppAvatar } from './database';
 import { loadSettings, patchSettings } from '../services/settingsStore';
 import {
   TOEIC_TOPICS,
@@ -18,10 +18,11 @@ function getDateStamp(): string {
 }
 
 export async function exportBackupJson(): Promise<{ wordsCount: number; logsCount: number; eventsCount: number }> {
-  const [words, dailyLogs, reviewEvents] = await Promise.all([
+  const [words, dailyLogs, reviewEvents, customAppAvatar] = await Promise.all([
     db.words.toArray(),
     db.dailyLogs.toArray(),
     db.reviewEvents.toArray(),
+    loadCustomAppAvatar(),
   ]);
   const settings = loadSettings();
 
@@ -33,6 +34,7 @@ export async function exportBackupJson(): Promise<{ wordsCount: number; logsCoun
     words,
     dailyLogs,
     reviewEvents,
+    customAppAvatar: customAppAvatar || undefined,
     studyPreferences: {
       dailyNewLimit: settings.dailyNewLimit,
       dailyReviewLimit: settings.dailyReviewLimit,
@@ -43,6 +45,7 @@ export async function exportBackupJson(): Promise<{ wordsCount: number; logsCoun
       bgPreset: settings.bgPreset,
       customBgColor: settings.customBgColor,
       bgOverlayOpacity: settings.bgOverlayOpacity,
+      avatarShape: settings.avatarShape,
     },
   };
 
@@ -388,7 +391,10 @@ export async function importBackup(
     }
   });
 
-  if (payload.studyPreferences) {
+  if (typeof payload.customAppAvatar === 'string' && payload.customAppAvatar.startsWith('data:image/')) {
+    await saveCustomAppAvatar(payload.customAppAvatar);
+    patchSettings({ ...(payload.studyPreferences || {}), hasCustomAvatar: true });
+  } else if (payload.studyPreferences) {
     patchSettings(payload.studyPreferences);
   }
 

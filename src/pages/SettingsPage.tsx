@@ -19,7 +19,21 @@ import {
 } from 'lucide-react';
 import type { AppSettings, BackupPayload } from '../types/vocab';
 import { BG_PRESETS, hasActiveAiKey } from '../services/settingsStore';
-import { clearCustomBgImage, saveCustomBgImage } from '../db/database';
+import {
+  clearCustomAppAvatar,
+  clearCustomBgImage,
+  saveCustomAppAvatar,
+  saveCustomBgImage,
+} from '../db/database';
+import {
+  AVATAR_PRESETS,
+  buildAvatarPresetSvg,
+  cropSquareAvatarToPng,
+  getAvatarPresetDataUrl,
+  svgToPngDataUrl,
+  useAppAvatar,
+  type AvatarPresetMeta,
+} from '../services/appAvatarService';
 import { ensureDatabaseSeeded } from '../db/seedLoader';
 import { testAiConnection } from '../services/aiService';
 import { clearImageCache, getImageCacheStats } from '../services/imageService';
@@ -78,6 +92,8 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
 
   const [bgMsg, setBgMsg] = useState('');
   const [uploadingBg, setUploadingBg] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [syncingVocab, setSyncingVocab] = useState(false);
 
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -86,6 +102,7 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
   const [confirmReset, setConfirmReset] = useState(false);
 
   const { canInstall, isInstalled, promptInstall } = usePwaInstall();
+  const { avatarSrc, isCustom: isCustomAvatar } = useAppAvatar(settings);
 
   const refreshCacheStats = async () => {
     const s = await getImageCacheStats();
@@ -95,6 +112,45 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
   useEffect(() => {
     void refreshCacheStats();
   }, []);
+
+  const handleUploadAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    setAvatarMsg('');
+    try {
+      const pngDataUrl = await cropSquareAvatarToPng(file, 256);
+      await saveCustomAppAvatar(pngDataUrl);
+      onUpdateSettings({ hasCustomAvatar: true });
+      setAvatarMsg('Đã cập nhật ảnh đại diện ứng dụng (lưu offline trên máy).');
+    } catch (err) {
+      setAvatarMsg((err as Error)?.message || 'Lỗi tải ảnh đại diện.');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSelectAvatarPreset = async (preset: AvatarPresetMeta) => {
+    setUploadingAvatar(true);
+    setAvatarMsg('');
+    try {
+      const pngDataUrl = await svgToPngDataUrl(buildAvatarPresetSvg(preset), 256);
+      await saveCustomAppAvatar(pngDataUrl);
+      onUpdateSettings({ hasCustomAvatar: true });
+      setAvatarMsg(`Đã đổi biểu tượng ứng dụng sang "${preset.labelVi}".`);
+    } catch (err) {
+      setAvatarMsg((err as Error)?.message || 'Không thể áp dụng biểu tượng mẫu.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleResetAvatar = async () => {
+    await clearCustomAppAvatar();
+    onUpdateSettings({ hasCustomAvatar: false });
+    setAvatarMsg('Đã khôi phục ảnh đại diện mặc định.');
+  };
 
   const handleUploadBgImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -251,6 +307,139 @@ export function SettingsPage({ settings, onUpdateSettings }: SettingsPageProps) 
           Toàn bộ cấu hình, ảnh nền cá nhân và API Key chỉ lưu cục bộ trên thiết bị của bạn.
         </p>
       </div>
+
+      {/* 0. App Avatar / Logo Customization */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">
+        <div className="flex items-center gap-2">
+          <ImageIcon className="h-4.5 w-4.5 text-[#0F4C81] dark:text-sky-400" />
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Ảnh đại diện của ứng dụng
+          </h2>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <img
+              id="settings-avatar-preview"
+              src={avatarSrc}
+              alt="Xem trước ảnh đại diện TOEIC 3000"
+              className={`h-16 w-16 shrink-0 border border-slate-200 object-cover shadow-xs dark:border-slate-700 ${
+                settings.avatarShape === 'circle' ? 'rounded-full' : 'rounded-2xl'
+              }`}
+            />
+            <div>
+              <p className="text-sm font-extrabold tracking-tight text-[#0F4C81] dark:text-sky-400">
+                TOEIC 3000
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">SRS Flashcards v2</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button
+                  id="avatar-shape-rounded"
+                  type="button"
+                  onClick={() => onUpdateSettings({ avatarShape: 'rounded' })}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    settings.avatarShape === 'rounded'
+                      ? 'border-[#0F4C81] bg-[#0F4C81] text-white dark:border-sky-500 dark:bg-sky-600'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  Bo góc vuông
+                </button>
+                <button
+                  id="avatar-shape-circle"
+                  type="button"
+                  onClick={() => onUpdateSettings({ avatarShape: 'circle' })}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    settings.avatarShape === 'circle'
+                      ? 'border-[#0F4C81] bg-[#0F4C81] text-white dark:border-sky-500 dark:bg-sky-600'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  Hình tròn
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0F4C81] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0c3f6b] dark:bg-sky-600 dark:hover:bg-sky-500">
+              {uploadingAvatar ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+              Chọn ảnh từ máy
+              <input
+                id="input-app-avatar"
+                type="file"
+                accept="image/*"
+                onChange={handleUploadAvatar}
+                className="hidden"
+              />
+            </label>
+
+            {isCustomAvatar && (
+              <button
+                id="btn-reset-avatar"
+                type="button"
+                onClick={() => void handleResetAvatar()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Khôi phục mặc định
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Built-in Avatar Presets */}
+        <div className="mt-4 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+          <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Biểu tượng mẫu nhanh
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              id="avatar-preset-default"
+              type="button"
+              onClick={() => void handleResetAvatar()}
+              className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                !isCustomAvatar
+                  ? 'border-[#0F4C81] ring-2 ring-[#0F4C81]/20 dark:border-sky-400'
+                  : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              <img
+                src="./favicon.svg"
+                alt="Mặc định"
+                className={`h-7 w-7 object-cover ${settings.avatarShape === 'circle' ? 'rounded-full' : 'rounded-lg'}`}
+              />
+              <span className="text-slate-700 dark:text-slate-200">Mặc định</span>
+            </button>
+
+            {AVATAR_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                id={`avatar-preset-${preset.id}`}
+                type="button"
+                disabled={uploadingAvatar}
+                onClick={() => void handleSelectAvatarPreset(preset)}
+                className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold transition hover:border-[#0F4C81] disabled:opacity-50 dark:border-slate-700 dark:hover:border-sky-400"
+              >
+                <img
+                  src={getAvatarPresetDataUrl(preset)}
+                  alt={preset.labelVi}
+                  className={`h-7 w-7 object-cover ${settings.avatarShape === 'circle' ? 'rounded-full' : 'rounded-lg'}`}
+                />
+                <span className="text-slate-700 dark:text-slate-200">{preset.labelVi}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          Ảnh đại diện mới áp dụng ngay cho logo ứng dụng, màn hình tải và biểu tượng tab trình duyệt. Nếu đã cài app ra màn hình chính Android, hãy gỡ lối tắt cũ rồi chọn &ldquo;Thêm vào màn hình chính&rdquo; lại để cập nhật icon ngoài màn hình chính.
+        </p>
+
+        {avatarMsg && (
+          <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">{avatarMsg}</p>
+        )}
+      </section>
 
       {/* 1. Background Customization (New in v2!) */}
       <section className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-xs backdrop-blur-xs dark:border-slate-800 dark:bg-[#131C2E]/95">

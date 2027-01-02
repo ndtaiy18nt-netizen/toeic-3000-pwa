@@ -76,6 +76,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customBgColor: '#EEF2F6',
   bgOverlayOpacity: 35,
   hasCustomBgImage: false,
+  hasCustomAvatar: false,
+  avatarShape: 'rounded',
   aiProvider: 'gemini',
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
@@ -122,6 +124,8 @@ export function loadSettings(): AppSettings {
           : DEFAULT_SETTINGS.customBgColor,
       bgOverlayOpacity: Math.max(0, Math.min(85, Number(parsed.bgOverlayOpacity ?? DEFAULT_SETTINGS.bgOverlayOpacity))),
       hasCustomBgImage: Boolean(parsed.hasCustomBgImage),
+      hasCustomAvatar: Boolean(parsed.hasCustomAvatar),
+      avatarShape: parsed.avatarShape === 'circle' ? 'circle' : 'rounded',
       aiProvider: parsed.aiProvider === 'openai-compatible' ? 'openai-compatible' : 'gemini',
     };
   } catch {

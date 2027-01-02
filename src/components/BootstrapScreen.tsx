@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { BookOpen, RefreshCw } from 'lucide-react';
+import { loadCustomAppAvatar } from '../db/database';
 
 interface BootstrapScreenProps {
   loaded: number;
@@ -10,13 +12,36 @@ interface BootstrapScreenProps {
 
 export function BootstrapScreen({ loaded, total, message, error, onRetry }: BootstrapScreenProps) {
   const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+  const [avatarUrl, setAvatarUrl] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void loadCustomAppAvatar()
+      .then((url) => {
+        if (active && url) setAvatarUrl(url);
+      })
+      .catch(() => {
+        // ignore if IndexedDB not ready yet
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-[#F6F7F9] px-5 dark:bg-[#0B1220]">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-sm dark:border-slate-800 dark:bg-[#131C2E]">
-        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0F4C81] text-white shadow-sm">
-          <BookOpen className="h-8 w-8" />
-        </div>
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt="TOEIC 3000"
+            className="mx-auto mb-5 h-16 w-16 rounded-2xl object-cover shadow-sm"
+          />
+        ) : (
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0F4C81] text-white shadow-sm">
+            <BookOpen className="h-8 w-8" />
+          </div>
+        )}
         <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
           TOEIC 3000 Flashcards
         </h1>
