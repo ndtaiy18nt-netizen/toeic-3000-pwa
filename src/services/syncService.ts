@@ -510,6 +510,9 @@ function formatSupabaseError(err: unknown): string {
   if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('networkerror')) {
     return 'Không kết nối được tới máy chủ Supabase (mất mạng hoặc sai URL).';
   }
+  if (code === '42501' || msg.toLowerCase().includes('permission denied for table')) {
+    return 'Thiếu quyền truy cập bảng trên Supabase (42501). Hãy chạy lại file supabase/schema.sql (có lệnh GRANT cho role authenticated) trong SQL Editor.';
+  }
   if (code === 'PGRST301' || msg.toLowerCase().includes('jwt expired') || obj?.status === 401) {
     return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   }

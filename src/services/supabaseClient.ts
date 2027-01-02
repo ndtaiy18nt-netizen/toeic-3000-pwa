@@ -138,12 +138,14 @@ export async function testSupabaseConfig(
   const cleanKey = anonKey.trim();
 
   try {
+    const headers: Record<string, string> = { apikey: cleanKey };
+    // Publishable keys are opaque strings (not JWTs) and must not be sent as Bearer tokens
+    if (!cleanKey.startsWith('sb_publishable_')) {
+      headers.Authorization = `Bearer ${cleanKey}`;
+    }
     const res = await fetch(`${cleanUrl}/auth/v1/health`, {
       method: 'GET',
-      headers: {
-        apikey: cleanKey,
-        Authorization: `Bearer ${cleanKey}`,
-      },
+      headers,
     });
     if (res.ok) {
       return {

@@ -104,23 +104,32 @@ alter table public.user_custom_topics enable row level security;
 alter table public.user_daily_logs enable row level security;
 alter table public.user_review_events enable row level security;
 
+-- Required on Supabase projects created after May 2026 (no automatic public table grants)
+grant usage on schema public to authenticated;
+revoke all on public.user_profiles, public.user_word_states, public.user_custom_topics, public.user_daily_logs, public.user_review_events from anon;
+grant select, insert, update, delete on public.user_profiles to authenticated;
+grant select, insert, update, delete on public.user_word_states to authenticated;
+grant select, insert, update, delete on public.user_custom_topics to authenticated;
+grant select, insert, update, delete on public.user_daily_logs to authenticated;
+grant select, insert, update, delete on public.user_review_events to authenticated;
+
 -- Strict per-user policies: each authenticated user can only read/write their own rows
 drop policy if exists "user_profiles_own_rows" on public.user_profiles;
 create policy "user_profiles_own_rows" on public.user_profiles
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "user_word_states_own_rows" on public.user_word_states;
 create policy "user_word_states_own_rows" on public.user_word_states
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "user_custom_topics_own_rows" on public.user_custom_topics;
 create policy "user_custom_topics_own_rows" on public.user_custom_topics
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "user_daily_logs_own_rows" on public.user_daily_logs;
 create policy "user_daily_logs_own_rows" on public.user_daily_logs
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "user_review_events_own_rows" on public.user_review_events;
 create policy "user_review_events_own_rows" on public.user_review_events
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
